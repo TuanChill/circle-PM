@@ -151,23 +151,44 @@ describe('CyclesService settings', () => {
     expect(createdCycles[0].endDate).toBeInstanceOf(Date);
   });
 
-  it('reconciles enabled team cycles repeatedly without generating duplicate schedules', async () => {
-    const settings = new CycleSettings({
-      teamId: 'team-a',
-      enabled: true,
-      upcomingCycleCount: 2,
-    });
-    const { service, em, persisted } = createService(settings, []);
+  it.each([
+    ['2026-11-02T12:00:00Z', 3],
+    ['2026-11-03T12:00:00Z', 2],
+  ])(
+    'reconciles cycles without duplicate schedules on %s',
+    async (now, expectedCount) => {
+      jest.useFakeTimers().setSystemTime(new Date(now));
+      try {
+        const settings = new CycleSettings({
+          teamId: 'team-a',
+          enabled: true,
+          upcomingCycleCount: 2,
+        });
+        const { service, em, persisted } = createService(settings, []);
 
-    await Promise.all([service.reconcileEnabledTeams(), service.reconcileEnabledTeams()]);
+        await Promise.all([
+          service.reconcileEnabledTeams(),
+          service.reconcileEnabledTeams(),
+        ]);
+        await service.reconcileEnabledTeams();
 
-    const generatedCycles = persisted.filter(
-      (value) => value instanceof Cycle,
-    ) as Cycle[];
-    expect(generatedCycles).toHaveLength(2);
-    expect(generatedCycles.every((cycle) => cycle.teamId === 'team-a')).toBe(true);
-    expect(em.find).toHaveBeenCalledWith(CycleSettings, { enabled: true });
-  });
+        const generatedCycles = persisted.filter(
+          (value) => value instanceof Cycle,
+        ) as Cycle[];
+        expect(generatedCycles).toHaveLength(expectedCount);
+        expect(
+          generatedCycles.filter((cycle) => cycle.status === 'upcoming'),
+        ).toHaveLength(2);
+        expect(
+          new Set(generatedCycles.map((cycle) => cycle.startDate.toISOString())).size,
+        ).toBe(expectedCount);
+        expect(generatedCycles.every((cycle) => cycle.teamId === 'team-a')).toBe(true);
+        expect(em.find).toHaveBeenCalledWith(CycleSettings, { enabled: true });
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
 
   it('soft-deletes upcoming cycles when cadence is disabled', async () => {
     const current = new CycleSettings({ teamId: 'team-a', enabled: true });
