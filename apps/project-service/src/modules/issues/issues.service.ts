@@ -1265,11 +1265,17 @@ export class IssuesService {
     const prefix = team.id.toUpperCase();
 
     // If identifier is not provided, or already taken in DB, generate unique sequential identifier
-    const existing = identifier ? await this.em.findOne(Issue, { identifier }) : null;
+    // Deleted issues retain their identifiers so they can be restored safely.
+    const identifierLookupOptions = { filters: { softDelete: false } };
+    const existing = identifier
+      ? await this.em.findOne(Issue, { identifier }, identifierLookupOptions)
+      : null;
     if (!identifier || existing) {
-      const issuesForPrefix = await this.em.find(Issue, {
-        $or: [{ teamId }, { identifier: { $like: `${prefix}-%` } }],
-      });
+      const issuesForPrefix = await this.em.find(
+        Issue,
+        { $or: [{ teamId }, { identifier: { $like: `${prefix}-%` } }] },
+        identifierLookupOptions,
+      );
       let maxNum = 0;
       for (const i of issuesForPrefix) {
         const match = i.identifier.match(new RegExp(`^${prefix}-(\\d+)`, 'i'));
@@ -1282,7 +1288,7 @@ export class IssuesService {
       let nextNum = maxNum + 1;
       identifier = `${prefix}-${nextNum}`;
       // oxlint-disable-next-line no-await-in-loop -- each candidate identifier depends on the previous one being taken
-      while (await this.em.findOne(Issue, { identifier })) {
+      while (await this.em.findOne(Issue, { identifier }, identifierLookupOptions)) {
         nextNum++;
         identifier = `${prefix}-${nextNum}`;
       }
