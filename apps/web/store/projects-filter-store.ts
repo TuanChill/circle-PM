@@ -24,14 +24,15 @@ export interface ProjectsFilterState {
       health: string[]; // health ids
       priority: string[]; // priority ids
       labels: string[]; // project label ids
+      dependencies: string[];
    };
    sort: ProjectsSort;
 
    setSort: (sort: ProjectsSort) => void;
-   setFilter: (type: 'health' | 'priority' | 'labels', ids: string[]) => void;
-   toggleFilter: (type: 'health' | 'priority' | 'labels', id: string) => void;
+   setFilter: (type: 'health' | 'priority' | 'labels' | 'dependencies', ids: string[]) => void;
+   toggleFilter: (type: 'health' | 'priority' | 'labels' | 'dependencies', id: string) => void;
    clearFilters: () => void;
-   clearFilterType: (type: 'health' | 'priority' | 'labels') => void;
+   clearFilterType: (type: 'health' | 'priority' | 'labels' | 'dependencies') => void;
 
    hasActiveFilters: () => boolean;
    getActiveFiltersCount: () => number;
@@ -41,6 +42,7 @@ const parsers = {
    health: parseAsArrayOf(parseAsString).withDefault([]),
    priority: parseAsArrayOf(parseAsString).withDefault([]),
    labels: parseAsArrayOf(parseAsString).withDefault([]),
+   dependencies: parseAsArrayOf(parseAsString).withDefault([]),
    sort: parseAsStringLiteral(SORTS).withDefault('title-asc'),
 };
 
@@ -48,7 +50,12 @@ const parsers = {
 export function useProjectsFilterStore(): ProjectsFilterState {
    const [state, setState] = useQueryStates(parsers, { history: 'replace' });
 
-   const filters = { health: state.health, priority: state.priority, labels: state.labels };
+   const filters = {
+      health: state.health,
+      priority: state.priority,
+      labels: state.labels,
+      dependencies: state.dependencies,
+   };
 
    return {
       filters,
@@ -61,7 +68,8 @@ export function useProjectsFilterStore(): ProjectsFilterState {
          const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
          setState({ [type]: next.length > 0 ? next : null });
       },
-      clearFilters: () => setState({ health: null, priority: null, labels: null }),
+      clearFilters: () =>
+         setState({ health: null, priority: null, labels: null, dependencies: null }),
       clearFilterType: (type) => setState({ [type]: null }),
 
       hasActiveFilters: () => Object.values(filters).some((arr) => arr.length > 0),

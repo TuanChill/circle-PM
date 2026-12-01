@@ -17,6 +17,7 @@ import { useProjects } from '@/hooks/queries/use-projects-query';
 import { useIssues } from '@/hooks/queries/use-issues-query';
 import { memberStatusColors } from '@/lib/member-status';
 import { mergeWorkflowStatuses } from '@/lib/issue-statuses';
+import { serializeIssueFilters } from '@/lib/issue-filter-query';
 import { useFilterStore } from '@/store/filter-store';
 import { usePresenceStore } from '@/store/presence-store';
 import { useRightPanelStore } from '@/store/right-panel-store';
@@ -108,14 +109,14 @@ function useClientTimes(member: Member) {
  * per-label / priority / project / team breakdowns.
  */
 export default function MemberProfile({ member }: { member: Member }) {
-   const issuesQuery = useIssues();
+   const { filters } = useFilterStore();
+   const issuesQuery = useIssues({ advancedFilters: serializeIssueFilters(filters) });
    const { data: issues = [] } = issuesQuery;
    const [activeTab] = useQueryState('tab', parseAsString.withDefault('assigned'));
    const { localTime, joinedAgo } = useClientTimes(member);
    const liveStatus = usePresenceStore((state) => state.getStatus(member.id, member.status));
    const { isSearchOpen, searchQuery } = useSearchStore();
    const { viewType } = useViewStore();
-   const { filters } = useFilterStore();
    const { openPanel } = useRightPanelStore();
    const teamsQuery = useTeams();
    const projectsQuery = useProjects();

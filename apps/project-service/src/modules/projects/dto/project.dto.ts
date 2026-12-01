@@ -3,11 +3,14 @@ import { Type } from 'class-transformer';
 import {
   ArrayUnique,
   IsArray,
+  IsDateString,
   IsEnum,
+  IsIn,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
 } from 'class-validator';
 
 export class CreateProjectDto {
@@ -266,8 +269,55 @@ export class CreateMilestoneDto {
   @IsNotEmpty()
   name: string;
 
-  @ApiPropertyOptional({ example: '2025-04-15' })
+  @ApiPropertyOptional({ example: '2025-04-15', nullable: true })
+  @IsDateString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/u)
+  @IsOptional()
+  targetDate?: string | null;
+
+  @ApiPropertyOptional({ example: 'Complete the first release candidate.' })
   @IsString()
   @IsOptional()
-  targetDate?: string;
+  description?: string | null;
+}
+
+export class UpdateMilestoneDto {
+  @ApiPropertyOptional({ example: 'Beta Release' })
+  @IsString()
+  @IsNotEmpty()
+  @IsOptional()
+  name?: string;
+
+  @ApiPropertyOptional({ example: '2025-05-15', nullable: true })
+  @IsDateString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/u)
+  @IsOptional()
+  targetDate?: string | null;
+
+  @ApiPropertyOptional({
+    example: 'Complete the second release candidate.',
+    nullable: true,
+  })
+  @IsString()
+  @IsOptional()
+  description?: string | null;
+}
+
+export class ReorderMilestonesDto {
+  @ApiProperty({ type: [String], description: 'All milestone IDs in the desired order' })
+  @IsArray()
+  @ArrayUnique()
+  @IsString({ each: true })
+  milestoneIds: string[];
+}
+
+export class CreateProjectDependencyDto {
+  @ApiProperty({ enum: ['blocked-by', 'blocking'] })
+  @IsIn(['blocked-by', 'blocking'])
+  relation: 'blocked-by' | 'blocking';
+
+  @ApiProperty({ description: 'The other project in the dependency relationship' })
+  @IsString()
+  @IsNotEmpty()
+  projectId: string;
 }

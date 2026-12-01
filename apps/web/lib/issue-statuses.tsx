@@ -26,6 +26,7 @@ export function toWorkflowStatus(record: IssueStatusRecord): Status {
 
    return {
       id: record.id,
+      teamId: record.teamId,
       name: record.name,
       color: record.color,
       category: record.category as StatusCategory,

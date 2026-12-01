@@ -38,6 +38,18 @@ const TAB_ITEMS: { label: string; value: (typeof TABS)[number] }[] = [
 const ACTIVE_CATEGORIES = new Set(['triage', 'backlog', 'unstarted', 'started']);
 /** Categories hidden by "Show closed projects: Hide closed". */
 const CLOSED_CATEGORIES = new Set(['completed', 'canceled']);
+const PRIORITY_ORDER = ['urgent', 'high', 'medium', 'low', 'no-priority'];
+const STATUS_CATEGORY_ORDER = ['backlog', 'unstarted', 'started', 'completed', 'canceled'];
+const HEALTH_ORDER = ['off-track', 'at-risk', 'on-track', 'no-update'];
+
+function orderIndex(order: string[], value: string) {
+   const index = order.indexOf(value);
+   return index < 0 ? order.length : index;
+}
+
+function projectIncludesTeam(project: Project, teamId: string) {
+   return project.teamId === teamId || project.teamIds?.includes(teamId) === true;
+}
 
 /**
  * Projects page. With a `teamId` the whole page (tabs, filters, display
@@ -62,7 +74,7 @@ export default function Projects({ teamId }: { teamId?: string }) {
       let list = projects.slice();
 
       if (teamId) {
-         list = list.filter((project) => project.teamId === teamId);
+         list = list.filter((project) => projectIncludesTeam(project, teamId));
       }
       if (tab === 'active') {
          list = list.filter((project) => ACTIVE_CATEGORIES.has(project.status.category));
@@ -82,17 +94,56 @@ export default function Projects({ teamId }: { teamId?: string }) {
          const labelSet = new Set(filters.labels);
          list = list.filter((project) => project.labels.some((label) => labelSet.has(label.id)));
       }
+      if (filters.dependencies.length > 0) {
+         list = list.filter((project) => {
+            const blockedByCount = project.blockedByIds?.length ?? 0;
+            const blockingCount = project.blockingIds?.length ?? 0;
+            return filters.dependencies.some((filter) => {
+               if (filter === 'has-dependencies') return blockedByCount + blockingCount > 0;
+               if (filter === 'has-blocking-dependency') return blockingCount > 0;
+               if (filter === 'has-blocked-by-dependency') return blockedByCount > 0;
+               if (filter === 'has-violated-dependencies') {
+                  return (
+                     (project.violatedBlockedByIds?.length ?? 0) +
+                        (project.violatedBlockingIds?.length ?? 0) >
+                     0
+                  );
+               }
+               return false;
+            });
+         });
+      }
 
       const compare = (a: Project, b: Project) => {
+         let result: number;
          switch (ordering) {
             case 'title':
-               return a.name.localeCompare(b.name);
+               result = a.name.localeCompare(b.name);
+               break;
             case 'target-date':
-               return (a.targetDate ?? '').localeCompare(b.targetDate ?? '');
+               result = (a.targetDate ?? '').localeCompare(b.targetDate ?? '');
+               break;
+            case 'priority':
+               result =
+                  orderIndex(PRIORITY_ORDER, a.priority.id) -
+                  orderIndex(PRIORITY_ORDER, b.priority.id);
+               break;
+            case 'status':
+               result =
+                  orderIndex(STATUS_CATEGORY_ORDER, a.status.category) -
+                     orderIndex(STATUS_CATEGORY_ORDER, b.status.category) ||
+                  (a.status.position ?? 0) - (b.status.position ?? 0) ||
+                  a.status.name.localeCompare(b.status.name);
+               break;
+            case 'health':
+               result =
+                  orderIndex(HEALTH_ORDER, a.health.id) - orderIndex(HEALTH_ORDER, b.health.id);
+               break;
             case 'start-date':
             default:
-               return (a.startDate ?? '').localeCompare(b.startDate ?? '');
+               result = (a.startDate ?? '').localeCompare(b.startDate ?? '');
          }
+         return result || a.name.localeCompare(b.name);
       };
       return list.sort(compare);
    }, [tab, closedProjects, filters, ordering, teamId, projects]);
@@ -101,15 +152,18 @@ export default function Projects({ teamId }: { teamId?: string }) {
       if (grouping === 'none') {
          return [{ id: 'all', name: 'All projects', projects: displayed }];
       }
-      return teams
+      const groupTeams = teamId ? teams.filter((team) => team.id === teamId) : teams;
+      return groupTeams
          .map((team) => ({
             id: team.id,
             name: team.name,
             icon: team.icon,
-            projects: displayed.filter((project) => project.teamId === team.id),
+            projects: displayed.filter((project) =>
+               teamId ? projectIncludesTeam(project, team.id) : project.teamId === team.id
+            ),
          }))
          .filter((group) => showEmptyGroups || group.projects.length > 0);
-   }, [displayed, grouping, showEmptyGroups, teams]);
+   }, [displayed, grouping, showEmptyGroups, teamId, teams]);
 
    if (isLoading) {
       return (

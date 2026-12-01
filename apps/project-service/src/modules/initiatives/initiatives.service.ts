@@ -1,4 +1,4 @@
-import { EntityManager } from '@mikro-orm/core';
+import { EntityManager, LockMode } from '@mikro-orm/core';
 import {
   BadRequestException,
   ForbiddenException,
@@ -12,6 +12,11 @@ import {
   UpdateInitiativeDto,
   UpdateInitiativeUpdateDto,
 } from './dto/initiative.dto';
+import {
+  buildInitiativeHierarchySummaries,
+  findInitiativeHierarchyViolation,
+  InitiativeHierarchySummary,
+} from './initiative-hierarchy';
 import { deriveInitiativeProgress } from './initiative-progress';
 import {
   areProjectTeamsInInitiativeWorkspace,
@@ -20,6 +25,7 @@ import {
 import {
   Initiative,
   InitiativeActivity,
+  InitiativeHierarchy,
   InitiativeUpdate,
   Label,
   LabelGroup,
@@ -94,6 +100,8 @@ export class InitiativesService {
     initiative: Initiative,
     membersMap: Map<string, any>,
     projects: Project[],
+    allProjects: Project[],
+    hierarchy: InitiativeHierarchySummary,
     activities: InitiativeActivity[],
     labels: Label[],
     updates: InitiativeUpdate[],
@@ -117,6 +125,11 @@ export class InitiativesService {
       projects,
       initiative.projectIds,
     );
+    const rollupProgress = deriveInitiativeProgress(
+      initiative.id,
+      allProjects,
+      hierarchy.rollupProjectIds,
+    );
 
     return {
       id: initiative.id,
@@ -130,9 +143,16 @@ export class InitiativesService {
       target: initiative.target,
       health,
       projectIds,
+      parentInitiativeIds: hierarchy.parentInitiativeIds,
+      childInitiativeIds: hierarchy.childInitiativeIds,
+      descendantInitiativeIds: hierarchy.descendantInitiativeIds,
+      rollupProjectIds: hierarchy.rollupProjectIds,
       projectCount: progress.projectCount,
       completedProjectCount: progress.completedProjectCount,
       progressPercent: progress.progressPercent,
+      rollupProjectCount: rollupProgress.projectCount,
+      rollupCompletedProjectCount: rollupProgress.completedProjectCount,
+      rollupProgressPercent: rollupProgress.progressPercent,
       labels: labels.filter((label) => initiative.labelIds.includes(label.id)),
       resources: initiative.resources,
       activity: activities.map((activity) => ({
@@ -325,6 +345,24 @@ export class InitiativesService {
     );
   }
 
+  private async loadHierarchySummaries(
+    initiatives: Initiative[],
+    projectsByInitiative: Project[][],
+  ) {
+    if (initiatives.length === 0) return new Map<string, InitiativeHierarchySummary>();
+    const initiativeIds = initiatives.map((initiative) => initiative.id);
+    const edges = await this.em.find(InitiativeHierarchy, {
+      parentInitiativeId: { $in: initiativeIds },
+    });
+    const directProjects = new Map(
+      initiatives.map((initiative, index) => [
+        initiative.id,
+        projectsByInitiative[index].map((project) => project.id),
+      ]),
+    );
+    return buildInitiativeHierarchySummaries(initiativeIds, edges, directProjects);
+  }
+
   private async loadActivities(initiatives: Initiative[]) {
     if (initiatives.length === 0) return [] as InitiativeActivity[][];
     const activities = await this.em.find(
@@ -359,6 +397,15 @@ export class InitiativesService {
     });
     const membersMap = await this.getWorkspaceMembers(workspaceIds);
     const projectsByInitiative = await this.loadProjects(initiatives);
+    const allProjects = [
+      ...new Map(
+        projectsByInitiative.flat().map((project) => [project.id, project]),
+      ).values(),
+    ];
+    const hierarchyByInitiative = await this.loadHierarchySummaries(
+      initiatives,
+      projectsByInitiative,
+    );
     const activitiesByInitiative = await this.loadActivities(initiatives);
     const updatesByInitiative = await this.loadUpdates(initiatives);
     const labels = await this.em.find(Label, {
@@ -371,6 +418,8 @@ export class InitiativesService {
         ini,
         membersMap,
         projectsByInitiative[index],
+        allProjects,
+        hierarchyByInitiative.get(ini.id)!,
         activitiesByInitiative[index],
         labels,
         updatesByInitiative[index],
@@ -384,7 +433,22 @@ export class InitiativesService {
     await this.assertWorkspaceAccess(memberId, initiative);
 
     const membersMap = await this.getWorkspaceMembers([initiative.workspaceId]);
-    const projectsByInitiative = await this.loadProjects([initiative]);
+    const workspaceInitiatives = await this.em.find(Initiative, {
+      workspaceId: initiative.workspaceId,
+    });
+    const projectsByInitiative = await this.loadProjects(workspaceInitiatives);
+    const initiativeIndex = workspaceInitiatives.findIndex(
+      (entry) => entry.id === initiative.id,
+    );
+    const allProjects = [
+      ...new Map(
+        projectsByInitiative.flat().map((project) => [project.id, project]),
+      ).values(),
+    ];
+    const hierarchyByInitiative = await this.loadHierarchySummaries(
+      workspaceInitiatives,
+      projectsByInitiative,
+    );
     const activitiesByInitiative = await this.loadActivities([initiative]);
     const updatesByInitiative = await this.loadUpdates([initiative]);
     const labels = await this.em.find(Label, {
@@ -395,7 +459,9 @@ export class InitiativesService {
     return this.transformInitiative(
       initiative,
       membersMap,
-      projectsByInitiative[0],
+      projectsByInitiative[initiativeIndex],
+      allProjects,
+      hierarchyByInitiative.get(initiative.id)!,
       activitiesByInitiative[0],
       labels,
       updatesByInitiative[0],
@@ -442,22 +508,72 @@ export class InitiativesService {
       labelIds,
       resources: dto.resources || [],
     });
+    const parentIds = [...new Set(dto.parentInitiativeIds ?? [])];
 
-    this.em.persist(initiative);
-    this.em.persist(
-      new InitiativeActivity({
-        initiativeId: id,
-        actorId: memberId,
-        event: 'created',
-        metadata: { name: dto.name },
-      }),
-    );
-    const projects =
-      projectIds.length > 0
-        ? await this.em.find(Project, { id: { $in: projectIds } })
-        : [];
-    for (const project of projects) project.initiativeId = id;
-    await this.em.flush();
+    await this.em.transactional(async (tx) => {
+      if (parentIds.length > 0) {
+        const workspace = await tx.findOne(
+          Workspace,
+          { id: workspaceId },
+          { lockMode: LockMode.PESSIMISTIC_WRITE },
+        );
+        if (!workspace) throw new NotFoundException(`Workspace ${workspaceId} not found`);
+
+        const workspaceInitiatives = await tx.find(Initiative, { workspaceId });
+        const initiativeIds = [...workspaceInitiatives.map((entry) => entry.id), id];
+        const availableIds = new Set(initiativeIds);
+        if (parentIds.some((parentId) => !availableIds.has(parentId))) {
+          throw new BadRequestException(
+            'One or more parent initiatives are missing or outside the initiative workspace',
+          );
+        }
+        const storedEdges = await tx.find(InitiativeHierarchy, {
+          parentInitiativeId: {
+            $in: initiativeIds.filter((initiativeId) => initiativeId !== id),
+          },
+        });
+        const proposedEdges = [
+          ...storedEdges,
+          ...parentIds.map((parentInitiativeId) => ({
+            parentInitiativeId,
+            childInitiativeId: id,
+          })),
+        ];
+        const violation = findInitiativeHierarchyViolation(initiativeIds, proposedEdges);
+        if (violation?.type === 'max-depth') {
+          throw new BadRequestException(
+            `Initiative hierarchy cannot exceed ${violation.maxDepth} levels`,
+          );
+        }
+        if (violation) {
+          throw new BadRequestException(
+            'Initiative hierarchy contains an invalid relationship',
+          );
+        }
+      }
+
+      tx.persist(initiative);
+      tx.persist(
+        new InitiativeActivity({
+          initiativeId: id,
+          actorId: memberId,
+          event: 'created',
+          metadata: { name: dto.name },
+        }),
+      );
+      const projects =
+        projectIds.length > 0 ? await tx.find(Project, { id: { $in: projectIds } }) : [];
+      for (const project of projects) project.initiativeId = id;
+      for (const parentInitiativeId of parentIds) {
+        tx.persist(
+          new InitiativeHierarchy({
+            parentInitiativeId,
+            childInitiativeId: id,
+          }),
+        );
+      }
+      await tx.flush();
+    });
     return this.findOne(id, memberId);
   }
 
@@ -527,22 +643,121 @@ export class InitiativesService {
     return this.findOne(id, memberId);
   }
 
+  async replaceParents(id: string, parentInitiativeIds: string[], memberId: string) {
+    const nextParentIds = [...new Set(parentInitiativeIds)];
+    await this.em.transactional(async (tx) => {
+      const initiative = await tx.findOne(Initiative, { id });
+      if (!initiative) throw new NotFoundException(`Initiative ${id} not found`);
+      await this.assertWorkspaceAccess(memberId, initiative);
+
+      const workspace = await tx.findOne(
+        Workspace,
+        { id: initiative.workspaceId },
+        { lockMode: LockMode.PESSIMISTIC_WRITE },
+      );
+      if (!workspace)
+        throw new NotFoundException(`Workspace ${initiative.workspaceId} not found`);
+      const workspaceInitiatives = await tx.find(Initiative, {
+        workspaceId: initiative.workspaceId,
+      });
+      const initiativeIds = workspaceInitiatives.map((entry) => entry.id);
+      const availableIds = new Set(initiativeIds);
+      const invalidParents = nextParentIds.filter(
+        (parentId) => !availableIds.has(parentId),
+      );
+      if (invalidParents.length > 0) {
+        throw new BadRequestException(
+          'One or more parent initiatives are missing or outside the initiative workspace',
+        );
+      }
+
+      const storedEdges = await tx.find(InitiativeHierarchy, {
+        parentInitiativeId: { $in: initiativeIds },
+      });
+      const proposedEdges = [
+        ...storedEdges.filter((edge) => edge.childInitiativeId !== initiative.id),
+        ...nextParentIds.map((parentInitiativeId) => ({
+          parentInitiativeId,
+          childInitiativeId: initiative.id,
+        })),
+      ];
+      const violation = findInitiativeHierarchyViolation(initiativeIds, proposedEdges);
+      if (violation?.type === 'cycle') {
+        throw new BadRequestException('Initiative hierarchy cannot contain a cycle');
+      }
+      if (violation?.type === 'max-depth') {
+        throw new BadRequestException(
+          `Initiative hierarchy cannot exceed ${violation.maxDepth} levels`,
+        );
+      }
+      if (violation) {
+        throw new BadRequestException(
+          'Initiative hierarchy contains an invalid relationship',
+        );
+      }
+
+      const previousEdges = await tx.find(InitiativeHierarchy, {
+        childInitiativeId: initiative.id,
+      });
+      const previousParentIds = previousEdges
+        .map((edge) => edge.parentInitiativeId)
+        .sort();
+      if (
+        JSON.stringify(previousParentIds) !== JSON.stringify([...nextParentIds].sort())
+      ) {
+        tx.remove(previousEdges);
+        for (const parentInitiativeId of nextParentIds) {
+          tx.persist(
+            new InitiativeHierarchy({
+              parentInitiativeId,
+              childInitiativeId: initiative.id,
+            }),
+          );
+        }
+        tx.persist(
+          new InitiativeActivity({
+            initiativeId: initiative.id,
+            actorId: memberId,
+            event: 'updated hierarchy',
+            metadata: { parentInitiativeIds: nextParentIds },
+          }),
+        );
+        await tx.flush();
+      }
+    });
+    return this.findOne(id, memberId);
+  }
+
   async delete(id: string, memberId: string) {
-    const initiative = await this.em.findOne(Initiative, { id });
-    if (!initiative) return { success: true };
-    await this.assertWorkspaceAccess(memberId, initiative);
-    const projects = await this.em.find(Project, { initiativeId: id });
-    for (const project of projects) project.initiativeId = undefined;
-    this.em.persist(
-      new InitiativeActivity({
-        initiativeId: id,
-        actorId: memberId,
-        event: 'deleted',
-      }),
-    );
-    initiative.deletedAt = new Date();
-    await this.em.flush();
-    return { success: true };
+    return this.em.transactional(async (tx) => {
+      const initiative = await tx.findOne(Initiative, { id });
+      if (!initiative) return { success: true };
+      await this.assertWorkspaceAccess(memberId, initiative);
+      const workspace = await tx.findOne(
+        Workspace,
+        { id: initiative.workspaceId },
+        { lockMode: LockMode.PESSIMISTIC_WRITE },
+      );
+      if (!workspace)
+        throw new NotFoundException(`Workspace ${initiative.workspaceId} not found`);
+
+      const projects = await tx.find(Project, { initiativeId: id });
+      for (const project of projects) project.initiativeId = undefined;
+      const hierarchyEdges = await tx.find(InitiativeHierarchy, {
+        $or: [{ parentInitiativeId: id }, { childInitiativeId: id }],
+      });
+      tx.remove(hierarchyEdges);
+      tx.persist(
+        new InitiativeActivity({
+          initiativeId: id,
+          actorId: memberId,
+          event: 'deleted',
+        }),
+      );
+      initiative.deletedAt = new Date();
+      await tx.flush();
+      return { success: true };
+    });
   }
 
   async addUpdate(id: string, dto: CreateInitiativeUpdateDto, memberId: string) {

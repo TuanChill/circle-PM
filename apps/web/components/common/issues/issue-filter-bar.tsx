@@ -11,6 +11,7 @@ import { useCycles } from '@/hooks/queries/use-cycles-query';
 import { useLabels } from '@/hooks/queries/use-labels-query';
 import { buildIssueFilterColumns } from './issue-filter-columns';
 import QueryErrorState from '@/components/common/query-error-state';
+import type { ProjectMilestone } from '@/mock-data/project-details';
 
 /**
  * Linear-style applied-filters row: filter chips (subject / operator /
@@ -22,7 +23,13 @@ import QueryErrorState from '@/components/common/query-error-state';
  * point "Filter" button lives in the header toolbar (see
  * <IssueFilterTrigger/>), like Linear.
  */
-export function IssueFilterBar({ issues }: { issues: Issue[] }) {
+export function IssueFilterBar({
+   issues,
+   projectMilestones,
+}: {
+   issues: Issue[];
+   projectMilestones?: ProjectMilestone[];
+}) {
    const { filters, setFilters } = useFilterStore();
    const membersQuery = useMembers();
    const projectsQuery = useProjects();
@@ -37,8 +44,15 @@ export function IssueFilterBar({ issues }: { issues: Issue[] }) {
       const statuses = [
          ...new Map(issues.map((issue) => [issue.status.id, issue.status])).values(),
       ];
-      return buildIssueFilterColumns(members, projects, cycles, labels, statuses);
-   }, [members, projects, cycles, labels, issues]);
+      return buildIssueFilterColumns(
+         members,
+         projects,
+         cycles,
+         labels,
+         statuses,
+         projectMilestones
+      );
+   }, [members, projects, cycles, labels, issues, projectMilestones]);
 
    const { columns, actions, strategy } = useDataTableFilters({
       strategy: 'client',

@@ -55,6 +55,7 @@ import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { renderPriorityIcon } from '@/lib/priority-utils';
 import { getProjectStatusOptions } from '@/lib/project-status';
+import { findDefaultTeamProjectTemplate } from '@/lib/project-template-default';
 import { useParams } from 'next/navigation';
 import QueryErrorState from '@/components/common/query-error-state';
 
@@ -153,6 +154,8 @@ export function CreateProjectDialog({
    const [initiativeId, setInitiativeId] = React.useState<string>('none');
    const [selectedLabelIds, setSelectedLabelIds] = React.useState<string[]>([]);
    const [selectedTemplateId, setSelectedTemplateId] = React.useState('none');
+   const autoAppliedDefaultTeamRef = React.useRef<string | null>(null);
+   const manualTemplateChoiceRef = React.useRef(false);
    const [summary, setSummary] = React.useState('');
    const [isSubmitting, setIsSubmitting] = React.useState(false);
 
@@ -190,27 +193,50 @@ export function CreateProjectDialog({
       );
    };
 
-   const applyTemplate = (templateId: string) => {
-      setSelectedTemplateId(templateId);
-      if (templateId === 'none') return;
-      const template = templates.find((item) => item.id === templateId);
-      if (!template) return;
-      const config = template.config.project ?? {};
-      if (template.scope === 'team' && template.teamId) {
-         setTeamId(template.teamId);
-         setSelectedTeamIds([template.teamId]);
-      } else if (config.teamIds?.length) {
-         setTeamId(config.teamIds[0]);
-         setSelectedTeamIds(config.teamIds);
+   const applyTemplate = React.useCallback(
+      (templateId: string, manualChoice = true) => {
+         manualTemplateChoiceRef.current = manualChoice;
+         setSelectedTemplateId(templateId);
+         if (templateId === 'none') return;
+         const template = templates.find((item) => item.id === templateId);
+         if (!template) return;
+         const config = template.config.project ?? {};
+         if (template.scope === 'team' && template.teamId) {
+            setTeamId(template.teamId);
+            setSelectedTeamIds([template.teamId]);
+         } else if (config.teamIds?.length) {
+            setTeamId(config.teamIds[0]);
+            setSelectedTeamIds(config.teamIds);
+         }
+         if (config.statusId) setStatusId(config.statusId);
+         if (config.priorityId) setPriorityId(config.priorityId);
+         if (config.healthId) setHealthId(config.healthId);
+         if (config.leadId) setLeadId(config.leadId);
+         if (config.initiativeId) setInitiativeId(config.initiativeId);
+         if (config.labelIds) setSelectedLabelIds(config.labelIds);
+         if (config.summary) setSummary(config.summary);
+      },
+      [templates]
+   );
+
+   React.useEffect(() => {
+      if (!open) {
+         autoAppliedDefaultTeamRef.current = null;
+         return;
       }
-      if (config.statusId) setStatusId(config.statusId);
-      if (config.priorityId) setPriorityId(config.priorityId);
-      if (config.healthId) setHealthId(config.healthId);
-      if (config.leadId) setLeadId(config.leadId);
-      if (config.initiativeId) setInitiativeId(config.initiativeId);
-      if (config.labelIds) setSelectedLabelIds(config.labelIds);
-      if (config.summary) setSummary(config.summary);
-   };
+      if (
+         !teamId ||
+         !templatesQuery.isSuccess ||
+         manualTemplateChoiceRef.current ||
+         autoAppliedDefaultTeamRef.current === teamId
+      ) {
+         return;
+      }
+
+      autoAppliedDefaultTeamRef.current = teamId;
+      const defaultTemplate = findDefaultTeamProjectTemplate(templates, teamId);
+      if (defaultTemplate) applyTemplate(defaultTemplate.id, false);
+   }, [applyTemplate, open, teamId, templates, templatesQuery.isSuccess]);
 
    const handleSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
@@ -269,6 +295,7 @@ export function CreateProjectDialog({
          setTargetDate('');
          setSelectedLabelIds([]);
          setSelectedTemplateId('none');
+         manualTemplateChoiceRef.current = false;
          setOpen(false);
       } catch (err: unknown) {
          console.error('Failed to create project:', err);
@@ -370,6 +397,9 @@ export function CreateProjectDialog({
                                     >
                                        {template.name}
                                        {template.scope === 'team' ? ' · Team' : ''}
+                                       {template.isDefault && template.teamId === teamId
+                                          ? ' · Default'
+                                          : ''}
                                     </SelectItem>
                                  ))}
                            </SelectContent>
@@ -383,6 +413,16 @@ export function CreateProjectDialog({
                         <Select
                            value={teamId}
                            onValueChange={(nextTeamId) => {
+                              const selectedTemplate = templates.find(
+                                 (template) => template.id === selectedTemplateId
+                              );
+                              if (
+                                 selectedTemplate?.scope === 'team' &&
+                                 selectedTemplate.teamId !== nextTeamId
+                              ) {
+                                 manualTemplateChoiceRef.current = false;
+                                 setSelectedTemplateId('none');
+                              }
                               setTeamId(nextTeamId);
                               setSelectedTeamIds((previous) => [
                                  nextTeamId,

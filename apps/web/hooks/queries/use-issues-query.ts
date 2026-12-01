@@ -7,11 +7,12 @@ import {
    CreateIssuePayload,
    UpdateIssuePayload,
 } from '@/services/issues.service';
-import type { ContentBlock, IssueDetail } from '@/mock-data/issue-details';
-import { issueKeys } from './keys';
+import type { ContentBlock } from '@/mock-data/issue-details';
+import { issueKeys, projectKeys } from './keys';
 import { toast } from 'sonner';
 import { useParams } from 'next/navigation';
 import { useWorkspaces } from './use-workspaces-query';
+import { runBulkIssueUpdate } from '@/lib/issue-bulk-update';
 
 export function useIssues(params?: IssueFilterParams) {
    const { orgId } = useParams<{ orgId?: string }>();
@@ -97,7 +98,7 @@ export function useCreateIssue() {
       onSuccess: (newIssue) => {
          queryClient.invalidateQueries({ queryKey: issueKeys.all });
          queryClient.invalidateQueries({ queryKey: ['issues'] });
-         queryClient.invalidateQueries({ queryKey: ['projects'] });
+         queryClient.invalidateQueries({ queryKey: projectKeys.all });
          toast.success(`Created issue ${newIssue.identifier || newIssue.title}`);
       },
       onError: (error: Error) => {
@@ -116,9 +117,36 @@ export function useUpdateIssue() {
          queryClient.invalidateQueries({ queryKey: issueKeys.lists() });
          queryClient.invalidateQueries({ queryKey: issueKeys.detail(updated.identifier) });
          queryClient.invalidateQueries({ queryKey: issueKeys.activity(updated.identifier) });
+         queryClient.invalidateQueries({ queryKey: projectKeys.all });
       },
       onError: (error: Error) => {
          toast.error(error.message || 'Failed to update issue');
+      },
+   });
+}
+
+export function useBulkUpdateIssues() {
+   const queryClient = useQueryClient();
+
+   return useMutation({
+      mutationFn: ({ identifiers, data }: { identifiers: string[]; data: UpdateIssuePayload }) => {
+         const bulkOperationId = crypto.randomUUID();
+         return runBulkIssueUpdate(identifiers, (identifier) =>
+            issuesService.updateIssue(identifier, data, { bulkOperationId })
+         );
+      },
+      onSuccess: async ({ succeeded }) => {
+         if (succeeded.length === 0) return;
+
+         await Promise.all([
+            queryClient.invalidateQueries({ queryKey: issueKeys.lists() }),
+            queryClient.invalidateQueries({ queryKey: issueKeys.facets() }),
+            queryClient.invalidateQueries({ queryKey: projectKeys.all }),
+            ...succeeded.flatMap((issue) => [
+               queryClient.invalidateQueries({ queryKey: issueKeys.detail(issue.identifier) }),
+               queryClient.invalidateQueries({ queryKey: issueKeys.activity(issue.identifier) }),
+            ]),
+         ]);
       },
    });
 }
@@ -130,6 +158,7 @@ export function useDeleteIssue() {
       mutationFn: (identifier: string) => issuesService.deleteIssue(identifier),
       onSuccess: (_, identifier) => {
          queryClient.invalidateQueries({ queryKey: issueKeys.lists() });
+         queryClient.invalidateQueries({ queryKey: projectKeys.all });
          queryClient.removeQueries({ queryKey: issueKeys.detail(identifier) });
          toast.success(`Deleted issue ${identifier}`);
       },
@@ -147,6 +176,7 @@ export function useRestoreIssue() {
       onSuccess: (restored) => {
          queryClient.invalidateQueries({ queryKey: issueKeys.all });
          queryClient.invalidateQueries({ queryKey: issueKeys.detail(restored.identifier) });
+         queryClient.invalidateQueries({ queryKey: projectKeys.all });
          toast.success(`Restored issue ${restored.identifier}`);
       },
       onError: (error: Error) => {
@@ -213,7 +243,6 @@ export function useAddIssueReaction() {
          activityId,
          emoji,
          userId,
-         issueIdentifier,
       }: {
          activityId: string;
          emoji: string;

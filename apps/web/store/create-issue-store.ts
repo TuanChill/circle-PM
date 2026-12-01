@@ -8,6 +8,7 @@ export interface CreateIssueOptions {
    project?: Project | null;
    teamId?: string | null;
    cycle?: Cycle | null;
+   milestone?: string | null;
 }
 
 interface CreateIssueState {
@@ -16,6 +17,7 @@ interface CreateIssueState {
    defaultProject: Project | null;
    defaultTeamId: string | null;
    defaultCycle: Cycle | null;
+   defaultMilestone: string | null | undefined;
 
    // Actions
    openModal: (options?: CreateIssueOptions | Status) => void;
@@ -31,6 +33,7 @@ export const useCreateIssueStore = create<CreateIssueState>((set) => ({
    defaultProject: null,
    defaultTeamId: null,
    defaultCycle: null,
+   defaultMilestone: undefined,
 
    // Actions
    openModal: (options) => {
@@ -53,6 +56,7 @@ export const useCreateIssueStore = create<CreateIssueState>((set) => ({
          defaultProject: opt.project !== undefined ? opt.project : null,
          defaultTeamId: opt.teamId !== undefined ? opt.teamId : null,
          defaultCycle: opt.cycle !== undefined ? opt.cycle : null,
+         defaultMilestone: opt.milestone,
       });
    },
    closeModal: () =>
@@ -62,6 +66,7 @@ export const useCreateIssueStore = create<CreateIssueState>((set) => ({
          defaultProject: null,
          defaultTeamId: null,
          defaultCycle: null,
+         defaultMilestone: undefined,
       }),
    setDefaultStatus: (status) => set({ defaultStatus: status }),
    setDefaultProject: (project) => set({ defaultProject: project }),

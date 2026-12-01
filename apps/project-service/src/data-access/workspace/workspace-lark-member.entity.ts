@@ -1,13 +1,33 @@
 import { EntityRepositoryType } from '@mikro-orm/core';
-import { Entity, PrimaryKey, Property, Unique } from '@mikro-orm/decorators/legacy';
+import {
+  Entity,
+  Index,
+  PrimaryKey,
+  Property,
+  Unique,
+} from '@mikro-orm/decorators/legacy';
 import { WorkspaceLarkMemberRepository } from './workspace-lark-member.repository';
 
 @Entity({
   tableName: 'workspace_lark_members',
   repository: () => WorkspaceLarkMemberRepository,
 })
-@Unique({ properties: ['workspaceId', 'memberId'] })
-@Unique({ properties: ['workspaceId', 'openId'] })
+@Unique({
+  name: 'workspace_lark_members_workspace_member_unique',
+  properties: ['workspaceId', 'memberId'],
+})
+@Unique({
+  name: 'workspace_lark_members_workspace_open_id_unique',
+  properties: ['workspaceId', 'openId'],
+})
+@Index({
+  name: 'workspace_lark_members_workspace_id_index',
+  properties: ['workspaceId'],
+})
+@Index({
+  name: 'workspace_lark_members_member_id_index',
+  properties: ['memberId'],
+})
 export class WorkspaceLarkMember {
   [EntityRepositoryType]?: WorkspaceLarkMemberRepository;
 

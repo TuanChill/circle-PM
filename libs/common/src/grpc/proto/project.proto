@@ -6,6 +6,15 @@ service ProjectService {
   rpc ClaimIssueAssignmentNotifications (ClaimIssueAssignmentNotificationsRequest) returns (ClaimIssueAssignmentNotificationsResponse);
   rpc AcknowledgeIssueAssignmentNotification (AcknowledgeIssueAssignmentNotificationRequest) returns (IssueAssignmentNotificationResult);
   rpc FailIssueAssignmentNotification (FailIssueAssignmentNotificationRequest) returns (IssueAssignmentNotificationResult);
+
+  // Channel-agnostic integration outbox (Telegram today). Adapters claim bundles,
+  // then acknowledge or fail every delivery id of the bundle.
+  rpc ClaimIntegrationDeliveries (ClaimIntegrationDeliveriesRequest) returns (ClaimIntegrationDeliveriesResponse);
+  rpc AcknowledgeIntegrationDelivery (AcknowledgeIntegrationDeliveryRequest) returns (IntegrationResult);
+  rpc FailIntegrationDelivery (FailIntegrationDeliveryRequest) returns (IntegrationResult);
+  rpc UpdateIntegrationDestination (UpdateIntegrationDestinationRequest) returns (IntegrationResult);
+  rpc MarkIntegrationDestinationRemoved (MarkIntegrationDestinationRemovedRequest) returns (IntegrationResult);
+  rpc ConsumeIntegrationLinkCode (ConsumeIntegrationLinkCodeRequest) returns (ConsumeIntegrationLinkCodeResponse);
 }
 
 message ClaimIssueAssignmentNotificationsRequest {
@@ -45,4 +54,79 @@ message FailIssueAssignmentNotificationRequest {
 
 message IssueAssignmentNotificationResult {
   bool success = 1;
+}
+
+message ClaimIntegrationDeliveriesRequest {
+  string channel = 1;
+  string worker_id = 2;
+  uint32 limit = 3;
+  uint32 lease_seconds = 4;
+}
+
+message IntegrationDeliveryItem {
+  string event_type = 1;
+  // JSON-encoded IntegrationEventPayload snapshot.
+  string payload_json = 2;
+  string created_at = 3;
+}
+
+message IntegrationDeliveryBundle {
+  repeated string delivery_ids = 1;
+  string subscription_id = 2;
+  string destination_id = 3;
+  string correlation_id = 4;
+  repeated IntegrationDeliveryItem items = 5;
+  uint32 attempts = 6;
+}
+
+message ClaimIntegrationDeliveriesResponse {
+  repeated IntegrationDeliveryBundle bundles = 1;
+}
+
+message AcknowledgeIntegrationDeliveryRequest {
+  repeated string delivery_ids = 1;
+  string worker_id = 2;
+}
+
+message FailIntegrationDeliveryRequest {
+  repeated string delivery_ids = 1;
+  string worker_id = 2;
+  string error_code = 3;
+  bool retryable = 4;
+  uint32 retry_after_seconds = 5;
+  // Destination is unusable (bot removed, chat gone): stop the subscription.
+  bool disable_subscription = 6;
+  // Failure is not the destination's fault (network, channel outage, bad bot token):
+  // retry without an attempt limit so an outage never drops messages.
+  bool keep_retrying = 7;
+}
+
+message IntegrationResult {
+  bool success = 1;
+  uint32 affected = 2;
+}
+
+message UpdateIntegrationDestinationRequest {
+  string channel = 1;
+  string old_destination_id = 2;
+  string new_destination_id = 3;
+}
+
+message MarkIntegrationDestinationRemovedRequest {
+  string channel = 1;
+  string destination_id = 2;
+  string error_code = 3;
+}
+
+message ConsumeIntegrationLinkCodeRequest {
+  string channel = 1;
+  string code = 2;
+  string destination_id = 3;
+  string destination_name = 4;
+}
+
+message ConsumeIntegrationLinkCodeResponse {
+  bool success = 1;
+  string scope_name = 2;
+  string error_code = 3;
 }

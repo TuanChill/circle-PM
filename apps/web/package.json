@@ -7,6 +7,8 @@
       "build": "next build",
       "start": "next start -p 3001",
       "start:prod": "next start -p 3001",
+      "test": "node --import tsx --test lib/issue-bulk-actions.test.ts lib/issue-filter-query.test.ts lib/project-template-default.test.ts lib/project-milestone-timeline.test.ts lib/initiative-hierarchy.test.ts",
+      "test:e2e:issue-bulk": "playwright test --config playwright.config.ts",
       "lint": "next lint",
       "format": "prettier --write ."
    },
@@ -80,6 +82,7 @@
    },
    "devDependencies": {
       "@eslint/eslintrc": "^3",
+      "@playwright/test": "^1.64.1",
       "@tailwindcss/postcss": "^4",
       "@types/markdown-it": "^14.2.0",
       "@types/node": "^20",

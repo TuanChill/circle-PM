@@ -20,6 +20,7 @@ import type { Issue } from '@/mock-data/issues';
 import { priorities } from '@/lib/priority-catalog';
 import { status, Status, StatusCategory } from '@/lib/workflow-status';
 import type { Project } from '@/mock-data/projects';
+import type { ProjectMilestone } from '@/mock-data/project-details';
 import { renderProjectIcon } from '@/lib/project-utils';
 import type { Member } from '@/services/members.service';
 import type { LabelItem } from '@/services/labels.service';
@@ -32,6 +33,7 @@ import {
    CircleUserRound,
    FileText,
    Folder,
+   Diamond,
    RefreshCcw,
    Tag,
 } from 'lucide-react';
@@ -126,6 +128,21 @@ function buildCycleOptions(cycles: Cycle[]): ColumnOption[] {
    ];
 }
 
+function buildMilestoneOptions(milestones: ProjectMilestone[]): ColumnOption[] {
+   return [
+      {
+         value: 'no-milestone',
+         label: 'No milestone',
+         icon: <Diamond className="size-4 text-muted-foreground" />,
+      },
+      ...milestones.map((milestone) => ({
+         value: milestone.name,
+         label: milestone.name,
+         icon: <Diamond className="size-4 text-amber-500" />,
+      })),
+   ];
+}
+
 /* -------------------------------------------------------------------------- */
 /*                              Column definitions                            */
 /* -------------------------------------------------------------------------- */
@@ -143,7 +160,8 @@ export function buildIssueFilterColumns(
    projects: Project[] = [],
    cycles: Cycle[] = [],
    labels: LabelItem[] = [],
-   statuses: Status[] = status
+   statuses: Status[] = status,
+   milestones?: ProjectMilestone[]
 ) {
    return [
       dtf
@@ -216,6 +234,18 @@ export function buildIssueFilterColumns(
          .icon(Folder)
          .options(buildProjectOptions(projects))
          .build(),
+      ...(milestones === undefined
+         ? []
+         : [
+              dtf
+                 .option()
+                 .id('milestone')
+                 .accessor((issue: Issue) => issue.milestone ?? 'no-milestone')
+                 .displayName('Milestone')
+                 .icon(Diamond)
+                 .options(buildMilestoneOptions(milestones))
+                 .build(),
+           ]),
       dtf
          .option()
          .id('cycle')
@@ -243,16 +273,23 @@ export function buildIssueFilterColumns(
 
 export const issueFilterColumns = buildIssueFilterColumns();
 
-const columnById = new Map<string, (typeof issueFilterColumns)[number]>(
-   issueFilterColumns.map((column) => [column.id, column])
-);
-
 /**
  * Applies a bazza/ui FiltersState to a list of issues, honoring the
  * operator of each filter (is / is not / include / exclude / …).
  */
-export function applyIssueFilters(issues: Issue[], filters: FiltersState): Issue[] {
+export function applyIssueFilters(
+   issues: Issue[],
+   filters: FiltersState,
+   milestones?: ProjectMilestone[]
+): Issue[] {
    if (filters.length === 0) return issues;
+   const columns =
+      milestones === undefined
+         ? issueFilterColumns
+         : buildIssueFilterColumns([], [], [], [], status, milestones);
+   const columnById = new Map<string, (typeof columns)[number]>(
+      columns.map((column) => [column.id, column])
+   );
 
    return issues.filter((issue) =>
       filters.every((filter) => {

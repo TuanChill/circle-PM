@@ -5,6 +5,7 @@ import {
   CreateInitiativeDto,
   CreateInitiativeUpdateDto,
   InitiativeUpdateReactionDto,
+  ReplaceInitiativeParentsDto,
   UpdateInitiativeDto,
   UpdateInitiativeUpdateDto,
 } from './dto/initiative.dto';
@@ -42,6 +43,16 @@ export class InitiativesController {
     @User('id') memberId: string,
   ) {
     return this.initiativesService.update(id, dto, memberId);
+  }
+
+  @ApiOperation({ summary: 'Replace the parent initiatives of an initiative' })
+  @Patch(':id/parents')
+  replaceParents(
+    @Param('id') id: string,
+    @Body() dto: ReplaceInitiativeParentsDto,
+    @User('id') memberId: string,
+  ) {
+    return this.initiativesService.replaceParents(id, dto.parentInitiativeIds, memberId);
   }
 
   @ApiOperation({ summary: 'Post an initiative update' })

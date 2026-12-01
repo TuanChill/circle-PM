@@ -23,6 +23,7 @@ type IssueFilterRecord = {
   priorityId?: string;
   assigneeId?: string;
   projectId?: string;
+  milestone?: string;
   cycleId?: string;
   estimate?: number | null;
   rank?: string;
@@ -90,6 +91,17 @@ export function parseAdvancedIssueFilters(
   return parsed.map(normalizeNode);
 }
 
+export function hasAdvancedIssueFilterColumn(
+  filters: AdvancedIssueFilterNode[],
+  columnId: string,
+): boolean {
+  return filters.some((filter) =>
+    'logic' in filter
+      ? hasAdvancedIssueFilterColumn(filter.filters, columnId)
+      : filter.columnId === columnId,
+  );
+}
+
 function optionValue(issue: IssueFilterRecord, columnId: string): string | undefined {
   switch (columnId) {
     case 'status':
@@ -102,6 +114,8 @@ function optionValue(issue: IssueFilterRecord, columnId: string): string | undef
       return issue.priorityId;
     case 'project':
       return issue.projectId ?? '';
+    case 'milestone':
+      return issue.milestone ?? 'no-milestone';
     case 'cycle':
       return issue.cycleId || 'no-cycle';
     default:

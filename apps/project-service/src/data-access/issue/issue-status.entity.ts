@@ -1,4 +1,5 @@
 import { Entity, Index, PrimaryKey, Property } from '@mikro-orm/decorators/legacy';
+import { raw } from '@mikro-orm/postgresql';
 
 export type IssueStatusCategory =
   | 'triage'
@@ -10,12 +11,22 @@ export type IssueStatusCategory =
 
 @Entity({ tableName: 'issue_statuses' })
 @Index({ properties: ['teamId', 'category', 'position'] })
+@Index({
+  name: 'issue_statuses_team_id_name_unique',
+  expression: (columns, table, indexName) =>
+    raw('create unique index ?? on ?? (??, lower(??))', [
+      indexName,
+      table,
+      columns.teamId,
+      columns.name,
+    ]),
+})
 export class IssueStatus {
   @PrimaryKey({ type: 'string' })
-  id: string;
+  teamId: string;
 
   @PrimaryKey({ type: 'string' })
-  teamId: string;
+  id: string;
 
   @Property({ type: 'string' })
   name: string;

@@ -22,11 +22,19 @@ import {
    CheckIcon,
    ChevronRight,
    HeartPulse,
+   GitBranch,
    ListFilter,
    Tag,
 } from 'lucide-react';
 
-type FilterType = 'health' | 'priority' | 'labels' | 'sort';
+type FilterType = 'health' | 'priority' | 'labels' | 'dependencies' | 'sort';
+
+const dependencyFilters = [
+   { id: 'has-dependencies', label: 'Project has dependencies' },
+   { id: 'has-blocking-dependency', label: 'Project has blocking dependency' },
+   { id: 'has-blocked-by-dependency', label: 'Project has blocked-by dependency' },
+   { id: 'has-violated-dependencies', label: 'Project has violated dependencies' },
+] as const;
 
 export function Filter() {
    const [open, setOpen] = useState(false);
@@ -100,6 +108,23 @@ export function Filter() {
                               {filters.labels.length > 0 && (
                                  <span className="text-xs text-muted-foreground mr-1">
                                     {filters.labels.length}
+                                 </span>
+                              )}
+                              <ChevronRight className="size-4" />
+                           </div>
+                        </CommandItem>
+                        <CommandItem
+                           onSelect={() => setActive('dependencies')}
+                           className="flex items-center justify-between cursor-pointer"
+                        >
+                           <span className="flex items-center gap-2">
+                              <GitBranch className="size-4 text-muted-foreground" />
+                              Dependencies
+                           </span>
+                           <div className="flex items-center">
+                              {filters.dependencies.length > 0 && (
+                                 <span className="text-xs text-muted-foreground mr-1">
+                                    {filters.dependencies.length}
                                  </span>
                               )}
                               <ChevronRight className="size-4" />
@@ -234,6 +259,35 @@ export function Filter() {
                                  {label.name}
                               </span>
                               {filters.labels.includes(label.id) && <CheckIcon size={16} />}
+                           </CommandItem>
+                        ))}
+                     </CommandGroup>
+                  </CommandList>
+               </Command>
+            ) : active === 'dependencies' ? (
+               <Command>
+                  <div className="flex items-center border-b p-2">
+                     <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-6"
+                        onClick={() => setActive(null)}
+                     >
+                        <ChevronRight className="size-4 rotate-180" />
+                     </Button>
+                     <span className="ml-2 font-medium">Dependencies</span>
+                  </div>
+                  <CommandList>
+                     <CommandGroup>
+                        {dependencyFilters.map((filter) => (
+                           <CommandItem
+                              key={filter.id}
+                              value={`${filter.label} ${filter.id}`}
+                              onSelect={() => toggleFilter('dependencies', filter.id)}
+                              className="flex items-center justify-between"
+                           >
+                              {filter.label}
+                              {filters.dependencies.includes(filter.id) && <CheckIcon size={16} />}
                            </CommandItem>
                         ))}
                      </CommandGroup>

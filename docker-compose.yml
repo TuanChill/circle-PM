@@ -198,6 +198,26 @@ services:
     networks:
       - nest-turbo-network
 
+  # Exactly one instance: Telegram allows a single getUpdates consumer per bot.
+  telegram-bot-service:
+    container_name: nest_turbo_telegram_bot_service
+    build:
+      context: .
+      dockerfile: .docker/compose/nodejs/Dockerfile
+      args:
+        SERVICE: telegram-bot-service
+    ports:
+      - '${TELEGRAM_BOT_SERVICE_APP_PORT:-3306}:${TELEGRAM_BOT_SERVICE_APP_PORT:-3306}'
+    environment:
+      GRPC_PROJECT_SERVICE_HOST: project-service
+      GRPC_PROJECT_SERVICE_PORT: ${GRPC_PROJECT_SERVICE_PORT:-3314}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      CIRCLE_WEB_URL: ${CIRCLE_WEB_URL:-http://localhost:3001}
+    depends_on:
+      - project-service
+    networks:
+      - nest-turbo-network
+
   web:
     container_name: nest_turbo_web
     build:

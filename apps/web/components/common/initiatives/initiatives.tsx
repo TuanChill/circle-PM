@@ -21,12 +21,14 @@ import {
 import { cn } from '@/lib/utils';
 import {
    countCompletedProjects,
-   getInitiativeProjects,
+   getRollupInitiativeProjects,
+   indexProjects,
    INITIATIVE_HEALTH_META,
    INITIATIVE_STATUS_META,
 } from '@/lib/initiative-utils';
 import { Initiative } from '@/services/initiatives.service';
 import type { InitiativeStatus as InitiativeStatusType } from '@/services/initiatives.service';
+import type { Project } from '@/services/projects.service';
 import { useInitiatives } from '@/hooks/queries/use-initiatives-query';
 import { priorities } from '@/lib/priority-catalog';
 import { useMembers } from '@/hooks/queries/use-members-query';
@@ -39,6 +41,7 @@ import {
 import {
    BadgeCheck,
    CheckIcon,
+   ChevronDown,
    ChevronRight,
    HeartPulse,
    ListFilter,
@@ -49,8 +52,9 @@ import {
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { InitiativeStatusIcon } from './initiative-status-icon';
+import { flattenInitiativeHierarchy } from '@/lib/initiative-hierarchy';
 import { InitiativesSidePanel } from './initiatives-side-panel';
 import { renderPriorityIcon } from '@/lib/priority-utils';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -295,9 +299,16 @@ const ACTIVE_DOT_COLORS: Record<string, string> = {
    'off-track': '#eb5757',
 };
 
-function ActiveProjectDots({ initiative }: { initiative: Initiative }) {
-   const { data: liveProjects = [] } = useProjects();
-   const started = getInitiativeProjects(initiative, liveProjects).filter(
+function ActiveProjectDots({
+   initiative,
+   liveProjects,
+   projectIndex,
+}: {
+   initiative: Initiative;
+   liveProjects: Project[];
+   projectIndex: ReturnType<typeof indexProjects>;
+}) {
+   const started = getRollupInitiativeProjects(initiative, liveProjects, projectIndex).filter(
       (project) => project.status.category === 'started'
    );
    const byHealth = new Map<string, number>();
@@ -323,90 +334,131 @@ function InitiativeRow({
    initiative,
    orgId,
    showStatus,
+   depth,
+   isContextOnly,
+   hasVisibleChildren,
+   isCollapsed,
+   onToggle,
+   liveProjects,
+   projectIndex,
 }: {
    initiative: Initiative;
    orgId: string;
    showStatus: boolean;
+   depth: number;
+   isContextOnly: boolean;
+   hasVisibleChildren: boolean;
+   isCollapsed: boolean;
+   onToggle: (initiativeId: string) => void;
+   liveProjects: Project[];
+   projectIndex: ReturnType<typeof indexProjects>;
 }) {
    const { displayProperties } = useInitiativesDisplayStore();
-   const { data: liveProjects = [] } = useProjects();
-   const projects = getInitiativeProjects(initiative, liveProjects);
-   const completed = countCompletedProjects(initiative, liveProjects);
+   const projects = getRollupInitiativeProjects(initiative, liveProjects, projectIndex);
+   const completed = countCompletedProjects(initiative, liveProjects, projectIndex);
 
    return (
-      <Link
-         href={`/${orgId}/initiative/${initiative.id}`}
-         className="flex items-center gap-2 px-6 py-2 border-b border-border/50 hover:bg-sidebar/50 transition-colors text-sm"
+      <div
+         className={cn(
+            'flex items-center gap-2 py-2 pr-6 border-b border-border/50 hover:bg-sidebar/50 transition-colors text-sm',
+            isContextOnly && 'text-muted-foreground opacity-60'
+         )}
+         style={{ paddingLeft: `${24 + depth * 18}px` }}
       >
-         <span className="inline-flex size-6 items-center justify-center rounded bg-muted/50 text-sm shrink-0">
-            {initiative.icon}
-         </span>
-         <span className="flex flex-col min-w-0 flex-1">
-            <span className="font-medium truncate">{initiative.name}</span>
-            {displayProperties.description && initiative.description && (
-               <span className="text-xs text-muted-foreground truncate">
-                  {initiative.description}
-               </span>
-            )}
-         </span>
-         {showStatus && displayProperties.status && (
-            <span className="hidden md:flex items-center gap-1.5 w-28 shrink-0 text-xs">
-               <InitiativeStatusIcon status={initiative.status} />
-               {INITIATIVE_STATUS_META[initiative.status].label}
-            </span>
-         )}
-         {displayProperties.priority && (
-            <span className="hidden sm:flex w-16 shrink-0 items-center">
-               {renderPriorityIcon(initiative.priority?.id, 'size-4 text-muted-foreground')}
-            </span>
-         )}
-         {displayProperties.owner && (
-            <span className="hidden sm:flex w-14 shrink-0">
-               {initiative.owner ? (
-                  <Avatar className="size-5">
-                     <AvatarImage src={initiative.owner.avatarUrl} alt={initiative.owner.name} />
-                     <AvatarFallback className="text-[9px]">
-                        {initiative.owner.name[0]}
-                     </AvatarFallback>
-                  </Avatar>
+         <button
+            type="button"
+            className="inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-accent disabled:cursor-default disabled:hover:bg-transparent"
+            aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} ${initiative.name}`}
+            aria-expanded={hasVisibleChildren ? !isCollapsed : undefined}
+            disabled={!hasVisibleChildren}
+            onClick={() => onToggle(initiative.id)}
+         >
+            {hasVisibleChildren ? (
+               isCollapsed ? (
+                  <ChevronRight className="size-3.5" />
                ) : (
-                  <UserRound className="size-4 text-muted-foreground" />
+                  <ChevronDown className="size-3.5" />
+               )
+            ) : null}
+         </button>
+         <Link
+            href={`/${orgId}/initiative/${initiative.id}`}
+            className="flex min-w-0 flex-1 items-center gap-2 text-sm"
+         >
+            <span className="inline-flex size-6 items-center justify-center rounded bg-muted/50 text-sm shrink-0">
+               {initiative.icon}
+            </span>
+            <span className="flex flex-col min-w-0 flex-1">
+               <span className="font-medium truncate">{initiative.name}</span>
+               {displayProperties.description && initiative.description && (
+                  <span className="text-xs text-muted-foreground truncate">
+                     {initiative.description}
+                  </span>
                )}
             </span>
-         )}
-         {displayProperties.target && (
-            <span className="hidden md:block w-20 shrink-0 text-xs text-muted-foreground">
-               {initiative.target ?? '—'}
-            </span>
-         )}
-         {displayProperties.projects && (
-            <span className="hidden md:flex items-center gap-1 w-16 shrink-0 text-xs text-muted-foreground">
-               <BadgeCheck className="size-3.5 text-violet-400" />
-               {completed} / {projects.length}
-            </span>
-         )}
-         {displayProperties.health && (
-            <span className="hidden xl:flex items-center gap-1.5 w-28 shrink-0 text-xs text-muted-foreground">
-               <span
-                  className={cn(
-                     'size-3.5 rounded-full border-2 shrink-0',
-                     initiative.health.id === 'no-update' && 'border-muted-foreground/40'
+            {showStatus && displayProperties.status && (
+               <span className="hidden md:flex items-center gap-1.5 w-28 shrink-0 text-xs">
+                  <InitiativeStatusIcon status={initiative.status} />
+                  {INITIATIVE_STATUS_META[initiative.status].label}
+               </span>
+            )}
+            {displayProperties.priority && (
+               <span className="hidden sm:flex w-16 shrink-0 items-center">
+                  {renderPriorityIcon(initiative.priority?.id, 'size-4 text-muted-foreground')}
+               </span>
+            )}
+            {displayProperties.owner && (
+               <span className="hidden sm:flex w-14 shrink-0">
+                  {initiative.owner ? (
+                     <Avatar className="size-5">
+                        <AvatarImage src={initiative.owner.avatarUrl} alt={initiative.owner.name} />
+                        <AvatarFallback className="text-[9px]">
+                           {initiative.owner.name[0]}
+                        </AvatarFallback>
+                     </Avatar>
+                  ) : (
+                     <UserRound className="size-4 text-muted-foreground" />
                   )}
-                  style={
-                     initiative.health.id !== 'no-update'
-                        ? { borderColor: initiative.health.color }
-                        : undefined
-                  }
-               />
-               {initiative.health.id === 'no-update' ? 'No updates' : initiative.health.name}
-            </span>
-         )}
-         {displayProperties.activeProjects && (
-            <span className="hidden xl:block w-24 shrink-0">
-               <ActiveProjectDots initiative={initiative} />
-            </span>
-         )}
-      </Link>
+               </span>
+            )}
+            {displayProperties.target && (
+               <span className="hidden md:block w-20 shrink-0 text-xs text-muted-foreground">
+                  {initiative.target ?? '—'}
+               </span>
+            )}
+            {displayProperties.projects && (
+               <span className="hidden md:flex items-center gap-1 w-16 shrink-0 text-xs text-muted-foreground">
+                  <BadgeCheck className="size-3.5 text-violet-400" />
+                  {completed} / {projects.length}
+               </span>
+            )}
+            {displayProperties.health && (
+               <span className="hidden xl:flex items-center gap-1.5 w-28 shrink-0 text-xs text-muted-foreground">
+                  <span
+                     className={cn(
+                        'size-3.5 rounded-full border-2 shrink-0',
+                        initiative.health.id === 'no-update' && 'border-muted-foreground/40'
+                     )}
+                     style={
+                        initiative.health.id !== 'no-update'
+                           ? { borderColor: initiative.health.color }
+                           : undefined
+                     }
+                  />
+                  {initiative.health.id === 'no-update' ? 'No updates' : initiative.health.name}
+               </span>
+            )}
+            {displayProperties.activeProjects && (
+               <span className="hidden xl:block w-24 shrink-0">
+                  <ActiveProjectDots
+                     initiative={initiative}
+                     liveProjects={liveProjects}
+                     projectIndex={projectIndex}
+                  />
+               </span>
+            )}
+         </Link>
+      </div>
    );
 }
 
@@ -418,10 +470,21 @@ export default function Initiatives() {
    const { filters } = useInitiativesFilterStore();
    const { grouping, ordering, displayProperties } = useInitiativesDisplayStore();
    const [showPanel, setShowPanel] = useState(true);
+   const [collapsedInitiatives, setCollapsedInitiatives] = useState<Set<string>>(() => new Set());
    const { data: initiatives = [], isLoading, isError, error, refetch } = useInitiatives();
+   const { data: liveProjects = [] } = useProjects();
+   const projectIndex = useMemo(() => indexProjects(liveProjects), [liveProjects]);
+
+   const orderedInitiatives = useMemo(() => {
+      const list = initiatives.slice();
+      if (ordering === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
+      else if (ordering === 'target')
+         list.sort((a, b) => (a.target ?? '').localeCompare(b.target ?? ''));
+      return list;
+   }, [initiatives, ordering]);
 
    const displayed = useMemo(() => {
-      let list = initiatives.slice();
+      let list = orderedInitiatives;
       if (tab !== 'all') list = list.filter((initiative) => initiative.status === tab);
       if (filters.status.length > 0) {
          list = list.filter((initiative) => filters.status.includes(initiative.status));
@@ -437,11 +500,41 @@ export default function Initiatives() {
       if (filters.health.length > 0) {
          list = list.filter((initiative) => filters.health.includes(initiative.health.id));
       }
-      if (ordering === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
-      else if (ordering === 'target')
-         list.sort((a, b) => (a.target ?? '').localeCompare(b.target ?? ''));
       return list;
-   }, [tab, filters, ordering, initiatives]);
+   }, [tab, filters, orderedInitiatives]);
+
+   const toggleCollapsed = (initiativeId: string) => {
+      setCollapsedInitiatives((current) => {
+         const next = new Set(current);
+         if (next.has(initiativeId)) next.delete(initiativeId);
+         else next.add(initiativeId);
+         return next;
+      });
+   };
+
+   useEffect(() => {
+      const collapsibleIds = initiatives
+         .filter((initiative) => (initiative.childInitiativeIds?.length ?? 0) > 0)
+         .map((initiative) => initiative.id);
+      const onKeyDown = (event: KeyboardEvent) => {
+         const target = event.target;
+         if (
+            event.key.toLowerCase() !== 't' ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.altKey ||
+            !(target instanceof HTMLElement) ||
+            target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')
+         ) {
+            return;
+         }
+         setCollapsedInitiatives((current) =>
+            collapsibleIds.every((id) => current.has(id)) ? new Set() : new Set(collapsibleIds)
+         );
+      };
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+   }, [initiatives]);
 
    const groups = useMemo(() => {
       if (grouping !== 'status') return null;
@@ -450,8 +543,26 @@ export default function Initiatives() {
             statusId,
             items: displayed.filter((initiative) => initiative.status === statusId),
          }))
+         .map((group) => ({
+            ...group,
+            rows: flattenInitiativeHierarchy(
+               orderedInitiatives,
+               group.items.map((initiative) => initiative.id),
+               collapsedInitiatives
+            ),
+         }))
          .filter((group) => group.items.length > 0);
-   }, [grouping, displayed]);
+   }, [grouping, displayed, orderedInitiatives, collapsedInitiatives]);
+
+   const rows = useMemo(
+      () =>
+         flattenInitiativeHierarchy(
+            orderedInitiatives,
+            displayed.map((initiative) => initiative.id),
+            collapsedInitiatives
+         ),
+      [orderedInitiatives, displayed, collapsedInitiatives]
+   );
 
    const showStatus = tab === 'all';
 
@@ -546,22 +657,36 @@ export default function Initiatives() {
                              {group.items.length}
                           </span>
                        </div>
-                       {group.items.map((initiative) => (
+                       {group.rows.map((row) => (
                           <InitiativeRow
-                             key={initiative.id}
-                             initiative={initiative}
+                             key={row.key}
+                             initiative={row.initiative}
                              orgId={orgId}
                              showStatus={showStatus}
+                             depth={row.depth}
+                             isContextOnly={row.isContextOnly}
+                             hasVisibleChildren={row.hasVisibleChildren}
+                             isCollapsed={row.isCollapsed}
+                             onToggle={toggleCollapsed}
+                             liveProjects={liveProjects}
+                             projectIndex={projectIndex}
                           />
                        ))}
                     </div>
                  ))
-               : displayed.map((initiative) => (
+               : rows.map((row) => (
                     <InitiativeRow
-                       key={initiative.id}
-                       initiative={initiative}
+                       key={row.key}
+                       initiative={row.initiative}
                        orgId={orgId}
                        showStatus={showStatus}
+                       depth={row.depth}
+                       isContextOnly={row.isContextOnly}
+                       hasVisibleChildren={row.hasVisibleChildren}
+                       isCollapsed={row.isCollapsed}
+                       onToggle={toggleCollapsed}
+                       liveProjects={liveProjects}
+                       projectIndex={projectIndex}
                     />
                  ))}
          </div>

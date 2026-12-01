@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
    issueStatusesService,
    CreateIssueStatusPayload,
@@ -12,6 +12,16 @@ export function useIssueStatuses(teamId?: string) {
       queryKey: issueStatusKeys.list(teamId),
       queryFn: () => issueStatusesService.list(teamId!),
       enabled: Boolean(teamId),
+   });
+}
+
+export function useIssueStatusesForTeams(teamIds: string[]) {
+   const uniqueTeamIds = [...new Set(teamIds.filter(Boolean))];
+   return useQueries({
+      queries: uniqueTeamIds.map((teamId) => ({
+         queryKey: issueStatusKeys.list(teamId),
+         queryFn: () => issueStatusesService.list(teamId),
+      })),
    });
 }
 

@@ -13,9 +13,12 @@ import {
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import {
   CreateMilestoneDto,
+  CreateProjectDependencyDto,
   CreateProjectDto,
   CreateProjectUpdateDto,
+  ReorderMilestonesDto,
   ReplaceProjectMembersDto,
+  UpdateMilestoneDto,
   UpdateProjectDto,
   UpdateProjectUpdateDto,
 } from './dto/project.dto';
@@ -78,6 +81,32 @@ export class ProjectsController {
   @Get(':id/members')
   getMembers(@Param('id') id: string, @User('id') memberId: string) {
     return this.projectsService.getMembers(id, memberId);
+  }
+
+  @ApiOperation({ summary: 'Create a project dependency' })
+  @Post(':id/dependencies')
+  createDependency(
+    @Param('id') id: string,
+    @Body() dto: CreateProjectDependencyDto,
+    @User('id') memberId: string,
+  ) {
+    return this.projectsService.createDependency(id, dto, memberId);
+  }
+
+  @ApiOperation({ summary: 'Remove a project dependency' })
+  @Delete(':id/dependencies/:relation/:relatedProjectId')
+  deleteDependency(
+    @Param('id') id: string,
+    @Param('relation') relation: 'blocked-by' | 'blocking',
+    @Param('relatedProjectId') relatedProjectId: string,
+    @User('id') memberId: string,
+  ) {
+    return this.projectsService.deleteDependency(
+      id,
+      relation,
+      relatedProjectId,
+      memberId,
+    );
   }
 
   @ApiOperation({ summary: 'Replace project members' })
@@ -161,5 +190,36 @@ export class ProjectsController {
     @User('id') memberId: string,
   ) {
     return this.projectsService.toggleMilestone(id, milestoneId, memberId);
+  }
+
+  @ApiOperation({ summary: 'Update a project milestone' })
+  @Patch(':id/milestones/:milestoneId')
+  updateMilestone(
+    @Param('id') id: string,
+    @Param('milestoneId') milestoneId: string,
+    @Body() dto: UpdateMilestoneDto,
+    @User('id') memberId: string,
+  ) {
+    return this.projectsService.updateMilestone(id, milestoneId, dto, memberId);
+  }
+
+  @ApiOperation({ summary: 'Delete a project milestone and detach its issues' })
+  @Delete(':id/milestones/:milestoneId')
+  deleteMilestone(
+    @Param('id') id: string,
+    @Param('milestoneId') milestoneId: string,
+    @User('id') memberId: string,
+  ) {
+    return this.projectsService.deleteMilestone(id, milestoneId, memberId);
+  }
+
+  @ApiOperation({ summary: 'Reorder every milestone in a project' })
+  @Put(':id/milestones/order')
+  reorderMilestones(
+    @Param('id') id: string,
+    @Body() dto: ReorderMilestonesDto,
+    @User('id') memberId: string,
+  ) {
+    return this.projectsService.reorderMilestones(id, dto, memberId);
   }
 }

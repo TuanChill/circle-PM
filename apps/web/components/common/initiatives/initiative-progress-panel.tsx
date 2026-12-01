@@ -2,7 +2,7 @@
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
-import { getInitiativeProjects } from '@/lib/initiative-utils';
+import { getRollupInitiativeProjects, indexProjects } from '@/lib/initiative-utils';
 import type { Initiative } from '@/services/initiatives.service';
 import { useTeams } from '@/hooks/queries/use-teams-query';
 import { useProjects } from '@/hooks/queries/use-projects-query';
@@ -23,9 +23,10 @@ export function InitiativeProgressPanel({ initiative }: { initiative: Initiative
    const [tab, setTab] = useState<BreakdownTab>('teams');
    const { data: teams = [] } = useTeams();
    const { data: liveProjects = [] } = useProjects();
+   const projectIndex = useMemo(() => indexProjects(liveProjects), [liveProjects]);
    const projects = useMemo(
-      () => getInitiativeProjects(initiative, liveProjects),
-      [initiative, liveProjects]
+      () => getRollupInitiativeProjects(initiative, liveProjects, projectIndex),
+      [initiative, liveProjects, projectIndex]
    );
 
    const series = useMemo<ProgressPoint[]>(() => {

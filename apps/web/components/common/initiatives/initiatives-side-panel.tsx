@@ -2,7 +2,7 @@
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
-import { getInitiativeProjects } from '@/lib/initiative-utils';
+import { getRollupInitiativeProjects, indexProjects } from '@/lib/initiative-utils';
 import type { Initiative } from '@/services/initiatives.service';
 import { useTeams } from '@/hooks/queries/use-teams-query';
 import { useProjects } from '@/hooks/queries/use-projects-query';
@@ -25,6 +25,7 @@ export function InitiativesSidePanel({ initiatives }: { initiatives: Initiative[
    const [tab, setTab] = useState<PanelTab>('owner');
    const { data: teams = [] } = useTeams();
    const { data: liveProjects = [] } = useProjects();
+   const projectIndex = useMemo(() => indexProjects(liveProjects), [liveProjects]);
 
    const rows = useMemo<BreakdownRow[]>(() => {
       if (tab === 'owner') {
@@ -47,7 +48,9 @@ export function InitiativesSidePanel({ initiatives }: { initiatives: Initiative[
          const byTeam = new Map<string, BreakdownRow>();
          for (const initiative of initiatives) {
             const teamIds = new Set(
-               getInitiativeProjects(initiative, liveProjects).map((project) => project.teamId)
+               getRollupInitiativeProjects(initiative, liveProjects, projectIndex).map(
+                  (project) => project.teamId
+               )
             );
             for (const teamId of teamIds) {
                const team = teams.find((entry) => entry.id === teamId);
@@ -74,7 +77,7 @@ export function InitiativesSidePanel({ initiatives }: { initiatives: Initiative[
          }
       }
       return [...byHealth.values()].sort((a, b) => b.count - a.count);
-   }, [tab, initiatives, teams, liveProjects]);
+   }, [tab, initiatives, teams, liveProjects, projectIndex]);
 
    return (
       <aside className="hidden lg:flex flex-col w-72 shrink-0 border-l h-full overflow-y-auto bg-container p-4 gap-4">

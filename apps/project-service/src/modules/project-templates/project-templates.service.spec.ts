@@ -72,6 +72,7 @@ describe('ProjectTemplatesService.instantiate', () => {
       workspaceRole: 'Owner',
       teamRole: 'member',
     },
+    existingDefaults: Array<{ isDefault: boolean }> = [],
   ) {
     let rolledBack = false;
     const template = new ProjectTemplate({
@@ -107,7 +108,9 @@ describe('ProjectTemplatesService.instantiate', () => {
         if (entity === Team) return { id: 'team-1', workspaceId: 'workspace-1' };
         return null;
       }),
-      find: jest.fn(async () => []),
+      find: jest.fn(async (entity?: unknown, where?: Record<string, unknown>) =>
+        entity === ProjectTemplate && where?.isDefault === true ? existingDefaults : [],
+      ),
       persist: jest.fn(),
       flush: jest.fn(async () => undefined),
       transactional: jest.fn(async (callback: () => Promise<unknown>) => {
@@ -137,7 +140,7 @@ describe('ProjectTemplatesService.instantiate', () => {
       issuesService as never,
     );
 
-    return { service, em, projectsService, rolledBack: () => rolledBack };
+    return { service, em, projectsService, template, rolledBack: () => rolledBack };
   }
 
   it('blocks a regular workspace member from creating a workspace template', async () => {
@@ -166,7 +169,8 @@ describe('ProjectTemplatesService.instantiate', () => {
     expect(em.persist).not.toHaveBeenCalled();
   });
 
-  it('allows a team lead to create a team template', async () => {
+  it('allows a team lead to set one team template as the default', async () => {
+    const previousDefault = { isDefault: true };
     const { service, em } = buildService(
       { create: jest.fn(), addRelation: jest.fn() },
       undefined,
@@ -176,6 +180,7 @@ describe('ProjectTemplatesService.instantiate', () => {
         workspaceRole: 'Member',
         teamRole: 'lead',
       },
+      [previousDefault],
     );
 
     await expect(
@@ -185,12 +190,55 @@ describe('ProjectTemplatesService.instantiate', () => {
           name: 'Team template',
           scope: 'team',
           teamId: 'team-1',
+          isDefault: true,
           config: {},
         },
         'member-2',
       ),
-    ).resolves.toEqual(expect.objectContaining({ teamId: 'team-1' }));
+    ).resolves.toEqual(expect.objectContaining({ teamId: 'team-1', isDefault: true }));
+    expect(em.find).toHaveBeenCalledWith(
+      ProjectTemplate,
+      expect.objectContaining({ teamId: 'team-1', isDefault: true }),
+    );
+    expect(previousDefault.isDefault).toBe(false);
     expect(em.flush).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects workspace templates as team defaults', async () => {
+    const { service, em } = buildService({ create: jest.fn(), addRelation: jest.fn() });
+
+    await expect(
+      service.create(
+        {
+          workspaceId: 'workspace-1',
+          name: 'Workspace default',
+          scope: 'workspace',
+          isDefault: true,
+          config: {},
+        },
+        'member-1',
+      ),
+    ).rejects.toThrow('Only a team-scoped project template can be its team default');
+
+    expect(em.persist).not.toHaveBeenCalled();
+    expect(em.flush).not.toHaveBeenCalled();
+  });
+
+  it('clears the default flag when a team template becomes a workspace template', async () => {
+    const { service, template } = buildService({
+      create: jest.fn(),
+      addRelation: jest.fn(),
+    });
+    Object.assign(template, { scope: 'team', teamId: 'team-1', isDefault: true });
+
+    const updated = await service.update(
+      'template-1',
+      { scope: 'workspace' },
+      'member-1',
+    );
+
+    expect(updated).toMatchObject({ scope: 'workspace', isDefault: false });
+    expect(updated.teamId).toBeUndefined();
   });
 
   it('rejects invalid template references before persisting a template', async () => {

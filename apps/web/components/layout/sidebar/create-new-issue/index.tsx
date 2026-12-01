@@ -23,6 +23,7 @@ import { toast } from 'sonner';
 import { StatusSelector } from './status-selector';
 import { PrioritySelector } from './priority-selector';
 import { EstimateSelector } from '@/components/common/issues/estimate-selector';
+import { MilestoneSelector } from '@/components/common/issues/milestone-selector';
 import { AssigneeSelector } from './assignee-selector';
 import { ProjectSelector } from './project-selector';
 import { CycleSelector } from './cycle-selector';
@@ -30,7 +31,7 @@ import { LabelSelector } from './label-selector';
 import { DialogTitle } from '@radix-ui/react-dialog';
 
 import { useCreateIssue } from '@/hooks/queries/use-issues-query';
-import { useProjects } from '@/hooks/queries/use-projects-query';
+import { useProjectDetail, useProjects } from '@/hooks/queries/use-projects-query';
 import { useCycles } from '@/hooks/queries/use-cycles-query';
 import { useWorkspaces } from '@/hooks/queries/use-workspaces-query';
 import { useQueryClient } from '@tanstack/react-query';
@@ -56,6 +57,7 @@ export function CreateNewIssue() {
       defaultProject,
       defaultTeamId,
       defaultCycle,
+      defaultMilestone,
       openModal,
       closeModal,
    } = useCreateIssueStore();
@@ -129,13 +131,19 @@ export function CreateNewIssue() {
          createdAt: new Date().toISOString(),
          cycleId: activeCycle?.id || '',
          project: activeProject,
+         milestone: defaultMilestone ?? undefined,
          subissues: [],
          rank: '',
       };
-   }, [defaultStatus, activeProject, activeCycle]);
+   }, [defaultStatus, activeProject, activeCycle, defaultMilestone]);
 
    const [addIssueForm, setAddIssueForm] = useState<Issue>(createDefaultData());
    const [selectedTemplateId, setSelectedTemplateId] = useState('none');
+   const [milestoneTouched, setMilestoneTouched] = useState(defaultMilestone === null);
+   const issueProjectDetailQuery = useProjectDetail(
+      addIssueForm.project?.id ?? '',
+      Boolean(addIssueForm.project)
+   );
 
    const wasOpen = useRef(false);
 
@@ -147,9 +155,37 @@ export function CreateNewIssue() {
       if (isOpen && !wasOpen.current) {
          setAddIssueForm(createDefaultData());
          setSelectedTemplateId('none');
+         setMilestoneTouched(defaultMilestone === null);
       }
       wasOpen.current = isOpen;
-   }, [isOpen, createDefaultData]);
+   }, [isOpen, createDefaultData, defaultMilestone]);
+
+   useEffect(() => {
+      const projectId = addIssueForm.project?.id;
+      const suggestedMilestone = issueProjectDetailQuery.data?.milestones.find(
+         (milestone) => !milestone.completed
+      );
+      if (
+         !isOpen ||
+         milestoneTouched ||
+         !projectId ||
+         !suggestedMilestone ||
+         addIssueForm.milestone
+      ) {
+         return;
+      }
+      setAddIssueForm((current) =>
+         current.project?.id === projectId && !current.milestone
+            ? { ...current, milestone: suggestedMilestone.name }
+            : current
+      );
+   }, [
+      isOpen,
+      milestoneTouched,
+      addIssueForm.project?.id,
+      addIssueForm.milestone,
+      issueProjectDetailQuery.data?.milestones,
+   ]);
 
    const applyIssueTemplate = (templateId: string) => {
       setSelectedTemplateId(templateId);
@@ -164,51 +200,57 @@ export function CreateNewIssue() {
          contentBlocksToMarkdown(
             config.descriptionBlocks as Parameters<typeof contentBlocksToMarkdown>[0]
          );
-      setAddIssueForm((current) => ({
-         ...current,
-         title: config.title || current.title,
-         description: templateDescription || current.description,
-         status: templateStatus || current.status,
-         priority: templatePriority || current.priority,
-         estimate: config.estimate ?? current.estimate,
-         assignee: (() => {
-            if (!config.assigneeId) return current.assignee;
-            const templateAssignee = members.find((member) => member.id === config.assigneeId);
-            if (!templateAssignee) return null;
-            const normalizedStatus: User['status'] = ['online', 'away'].includes(
-               templateAssignee.status
-            )
-               ? (templateAssignee.status as User['status'])
-               : 'offline';
-            const normalizedRole: User['role'] = ['Admin', 'Guest', 'Application'].includes(
-               templateAssignee.role
-            )
-               ? (templateAssignee.role as User['role'])
-               : 'Member';
-            return {
-               id: templateAssignee.id,
-               name: templateAssignee.name,
-               avatarUrl: templateAssignee.avatarUrl || '',
-               email: templateAssignee.email,
-               status: normalizedStatus,
-               role: normalizedRole,
-               joinedDate: templateAssignee.joinedDate || '',
-               teamIds: templateAssignee.teamIds || [],
-               timezone: templateAssignee.timezone,
-            };
-         })(),
-         cycleId: config.cycleId ?? current.cycleId,
-         project: config.projectId
-            ? projects.find((project) => project.id === config.projectId)
-            : current.project,
-         dueDate: config.dueDate ?? current.dueDate,
-         parentIssueId: config.parentIssueId ?? current.parentIssueId,
-         milestone: config.milestone ?? current.milestone,
-         labels:
-            config.labelIds !== undefined
-               ? labels.filter((label) => config.labelIds?.includes(label.id))
-               : current.labels,
-      }));
+      setMilestoneTouched(config.milestone !== undefined);
+      setAddIssueForm((current) => {
+         const project = config.projectId
+            ? projects.find((candidate) => candidate.id === config.projectId)
+            : current.project;
+         return {
+            ...current,
+            project,
+            milestone:
+               config.milestone ??
+               (project?.id !== current.project?.id ? undefined : current.milestone),
+            title: config.title || current.title,
+            description: templateDescription || current.description,
+            status: templateStatus || current.status,
+            priority: templatePriority || current.priority,
+            estimate: config.estimate ?? current.estimate,
+            assignee: (() => {
+               if (!config.assigneeId) return current.assignee;
+               const templateAssignee = members.find((member) => member.id === config.assigneeId);
+               if (!templateAssignee) return null;
+               const normalizedStatus: User['status'] = ['online', 'away'].includes(
+                  templateAssignee.status
+               )
+                  ? (templateAssignee.status as User['status'])
+                  : 'offline';
+               const normalizedRole: User['role'] = ['Admin', 'Guest', 'Application'].includes(
+                  templateAssignee.role
+               )
+                  ? (templateAssignee.role as User['role'])
+                  : 'Member';
+               return {
+                  id: templateAssignee.id,
+                  name: templateAssignee.name,
+                  avatarUrl: templateAssignee.avatarUrl || '',
+                  email: templateAssignee.email,
+                  status: normalizedStatus,
+                  role: normalizedRole,
+                  joinedDate: templateAssignee.joinedDate || '',
+                  teamIds: templateAssignee.teamIds || [],
+                  timezone: templateAssignee.timezone,
+               };
+            })(),
+            cycleId: config.cycleId ?? current.cycleId,
+            dueDate: config.dueDate ?? current.dueDate,
+            parentIssueId: config.parentIssueId ?? current.parentIssueId,
+            labels:
+               config.labelIds !== undefined
+                  ? labels.filter((label) => config.labelIds?.includes(label.id))
+                  : current.labels,
+         };
+      });
    };
 
    const createIssue = async () => {
@@ -393,10 +435,28 @@ export function CreateNewIssue() {
                      project={addIssueForm.project}
                      onOpenChange={handlePickerOpenChange}
                      onInteractionStart={handlePickerInteractionStart}
-                     onChange={(newProject) =>
-                        setAddIssueForm({ ...addIssueForm, project: newProject })
-                     }
+                     onChange={(newProject) => {
+                        if (newProject?.id === addIssueForm.project?.id) return;
+                        setMilestoneTouched(false);
+                        setAddIssueForm((current) => ({
+                           ...current,
+                           project: newProject,
+                           milestone: undefined,
+                        }));
+                     }}
                   />
+                  {addIssueForm.project && (
+                     <MilestoneSelector
+                        projectId={addIssueForm.project.id}
+                        value={addIssueForm.milestone}
+                        onOpenChange={handlePickerOpenChange}
+                        onInteractionStart={handlePickerInteractionStart}
+                        onChange={(milestone) => {
+                           setMilestoneTouched(true);
+                           setAddIssueForm((current) => ({ ...current, milestone }));
+                        }}
+                     />
+                  )}
                   <CycleSelector
                      cycle={teamCycles.find((c) => c.id === addIssueForm.cycleId)}
                      teamId={activeTeamId}

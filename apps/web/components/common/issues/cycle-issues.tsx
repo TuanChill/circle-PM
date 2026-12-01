@@ -16,6 +16,7 @@ import { GroupedIssuesView } from './grouped-issues-view';
 import { InsightsPanel } from './insights-panel';
 import { SearchIssues } from './search-issues';
 import QueryErrorState from '@/components/common/query-error-state';
+import { serializeIssueFilters } from '@/lib/issue-filter-query';
 
 export type CycleView = 'active' | 'upcoming';
 
@@ -42,7 +43,7 @@ export default function CycleIssues({ cycleView }: CycleIssuesProps) {
       isError: issuesError,
       error: issuesQueryError,
       refetch: refetchIssues,
-   } = useIssues();
+   } = useIssues({ teamId, advancedFilters: serializeIssueFilters(filters) });
    const { openPanel } = useRightPanelStore();
    const {
       data: cycles = [],

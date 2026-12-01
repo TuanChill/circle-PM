@@ -1,6 +1,17 @@
 import { User } from '@app/common';
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { validate as isUuid } from 'uuid';
 import {
   AddReactionDto,
   AddRelationDto,
@@ -10,6 +21,13 @@ import {
   UpdateIssueRankDto,
 } from './dto/issue.dto';
 import { IssuesService } from './issues.service';
+
+/** Sent by the web client on every PATCH of one bulk edit so notifications can be bundled. */
+const BULK_OPERATION_HEADER = 'x-circle-bulk-operation-id';
+
+function parseBulkOperationId(value: string | undefined): string | undefined {
+  return value && isUuid(value) ? value : undefined;
+}
 
 @ApiTags('Issues')
 @Controller('issues')
@@ -150,8 +168,11 @@ export class IssuesController {
     @Param('identifier') identifier: string,
     @Body() dto: UpdateIssueDto,
     @User('id') actorId: string,
+    @Headers(BULK_OPERATION_HEADER) bulkOperationId?: string,
   ) {
-    return this.issuesService.update(identifier, dto, actorId);
+    return this.issuesService.update(identifier, dto, actorId, {
+      correlationId: parseBulkOperationId(bulkOperationId),
+    });
   }
 
   @ApiOperation({ summary: 'Update issue rank (LexoRank reordering)' })

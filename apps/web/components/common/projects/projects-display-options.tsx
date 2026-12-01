@@ -43,6 +43,9 @@ const ORDERINGS: { value: ProjectsOrdering; label: string }[] = [
    { value: 'start-date', label: 'Start date' },
    { value: 'target-date', label: 'Target date' },
    { value: 'title', label: 'Title' },
+   { value: 'priority', label: 'Priority' },
+   { value: 'status', label: 'Status' },
+   { value: 'health', label: 'Health' },
 ];
 
 function OptionRow({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {

@@ -15,6 +15,7 @@ describe('advanced issue filters', () => {
     priorityId: 'high',
     assigneeId: 'member-1',
     projectId: 'project-1',
+    milestone: 'Beta',
     cycleId: 'cycle-1',
     rank: '0|hzzzzz:',
     dueDate: new Date('2026-09-20T10:00:00.000Z'),
@@ -81,6 +82,35 @@ describe('advanced issue filters', () => {
         filters,
       ),
     ).toBe(false);
+  });
+
+  it('matches a project-scoped milestone and the no-milestone option', () => {
+    const milestoneFilter = parseAdvancedIssueFilters([
+      { columnId: 'milestone', type: 'option', operator: 'is', values: ['beta'] },
+    ]);
+    const noMilestoneFilter = parseAdvancedIssueFilters([
+      {
+        logic: 'or',
+        filters: [
+          {
+            columnId: 'milestone',
+            type: 'option',
+            operator: 'is',
+            values: ['no-milestone'],
+          },
+        ],
+      },
+    ]);
+
+    expect(matchesAdvancedIssueFilters(issue, [], milestoneFilter)).toBe(true);
+    expect(
+      matchesAdvancedIssueFilters(
+        { ...issue, milestone: undefined },
+        [],
+        noMilestoneFilter,
+      ),
+    ).toBe(true);
+    expect(matchesAdvancedIssueFilters(issue, [], noMilestoneFilter)).toBe(false);
   });
 
   it('rejects malformed or unsupported filter payloads', () => {

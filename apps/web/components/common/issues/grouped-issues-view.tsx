@@ -3,14 +3,15 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 import type { Issue } from '@/mock-data/issues';
+import type { ProjectMilestone } from '@/mock-data/project-details';
 import { sortIssuesByPriority } from '@/lib/issue-sorting';
 import { priorities } from '@/lib/priority-catalog';
 import { Status } from '@/lib/workflow-status';
 import { useDisplaySettingsStore } from '@/store/display-settings-store';
 import { useFilterStore } from '@/store/filter-store';
-import { Box, ChevronDown, User, X } from 'lucide-react';
+import { Box, ChevronDown, Diamond, User, X } from 'lucide-react';
 import { renderProjectIcon } from '@/lib/project-utils';
-import { FC, useMemo, useState } from 'react';
+import { FC, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { GroupIssues, IssueGroupDescriptor } from './group-issues';
@@ -19,6 +20,18 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyIssuesState } from './empty-issues-state';
 import { CreateIssueOptions } from '@/store/create-issue-store';
 import { useIssuesStore } from '@/store/issues-store';
+import {
+   getNextIssueFocusId,
+   initialIssueSelectionState,
+   issueSelectionReducer,
+} from '@/lib/issue-selection';
+import { useBulkUpdateIssues } from '@/hooks/queries/use-issues-query';
+import { useMembers } from '@/hooks/queries/use-members-query';
+import type { UpdateIssuePayload } from '@/services/issues.service';
+import { IssueBulkToolbar } from './issue-bulk-toolbar';
+import { toast } from 'sonner';
+import { getBulkIssueStatusOptions } from '@/lib/issue-bulk-status';
+import { getBulkIssueAssigneeOptions } from '@/lib/issue-bulk-assignee';
 
 interface GroupedIssuesViewProps {
    /** Issues to display (after the filter bar has been applied). */
@@ -32,6 +45,8 @@ interface GroupedIssuesViewProps {
    emptyStateSubtitle?: string;
    emptyStateDescription?: string;
    contextOptions?: CreateIssueOptions;
+   projectId?: string;
+   projectMilestones?: ProjectMilestone[];
 }
 
 interface GroupEntry {
@@ -145,6 +160,8 @@ export const GroupedIssuesView: FC<GroupedIssuesViewProps> = ({
    emptyStateSubtitle,
    emptyStateDescription,
    contextOptions,
+   projectId,
+   projectMilestones,
 }) => {
    const { grouping, ordering, sortDirection, completedIssues, showEmptyGroups, showEmptyColumns } =
       useDisplaySettingsStore();
@@ -163,6 +180,19 @@ export const GroupedIssuesView: FC<GroupedIssuesViewProps> = ({
 
       const visibleIssues = hideDone(issues);
       const scopeIssues = hideDone(totalIssues);
+      const buildStatusGroups = (): GroupEntry[] =>
+         statuses.map((statusItem) => ({
+            group: {
+               id: statusItem.id,
+               name: statusItem.name,
+               color: statusItem.color,
+               icon: <statusItem.icon />,
+               groupBy: 'status',
+               status: statusItem,
+            },
+            issues: visibleIssues.filter((issue) => issue.status.id === statusItem.id),
+            total: scopeIssues.filter((issue) => issue.status.id === statusItem.id).length,
+         }));
 
       const buildGroups = (): { group: IssueGroupDescriptor; issues: Issue[]; total: number }[] => {
          switch (grouping) {
@@ -235,6 +265,52 @@ export const GroupedIssuesView: FC<GroupedIssuesViewProps> = ({
                      };
                   });
             }
+            case 'milestone': {
+               if (!projectId || projectMilestones === undefined) {
+                  return buildStatusGroups();
+               }
+               const milestoneGroups = [
+                  ...projectMilestones.map((milestone) => ({
+                     id: milestone.id,
+                     name: milestone.name,
+                     value: milestone.name,
+                     color: '#d6a43b',
+                  })),
+                  {
+                     id: 'no-milestone',
+                     name: 'No milestone',
+                     value: null,
+                     color: '#8f9299',
+                  },
+               ];
+               return milestoneGroups.map((milestone) => {
+                  const matches = (issue: Issue) =>
+                     milestone.value === null
+                        ? !issue.milestone
+                        : issue.milestone === milestone.value;
+                  return {
+                     group: {
+                        id: milestone.id,
+                        name: milestone.name,
+                        color: milestone.color,
+                        icon: (
+                           <Diamond
+                              className={
+                                 milestone.value === null
+                                    ? 'size-4 text-muted-foreground'
+                                    : 'size-4 text-amber-500'
+                              }
+                           />
+                        ),
+                        groupBy: 'milestone',
+                        projectId,
+                        milestone: milestone.value,
+                     },
+                     issues: visibleIssues.filter(matches),
+                     total: scopeIssues.filter(matches).length,
+                  };
+               });
+            }
             case 'none': {
                return [
                   {
@@ -250,20 +326,8 @@ export const GroupedIssuesView: FC<GroupedIssuesViewProps> = ({
                ];
             }
             case 'status':
-            default: {
-               return statuses.map((statusItem) => ({
-                  group: {
-                     id: statusItem.id,
-                     name: statusItem.name,
-                     color: statusItem.color,
-                     icon: <statusItem.icon />,
-                     groupBy: 'status',
-                     status: statusItem,
-                  },
-                  issues: visibleIssues.filter((issue) => issue.status.id === statusItem.id),
-                  total: scopeIssues.filter((issue) => issue.status.id === statusItem.id).length,
-               }));
-            }
+            default:
+               return buildStatusGroups();
          }
       };
 
@@ -271,10 +335,233 @@ export const GroupedIssuesView: FC<GroupedIssuesViewProps> = ({
          ...entry,
          issues: sortIssues(entry.issues, ordering, sortDirection),
       }));
-   }, [issues, totalIssues, statuses, grouping, ordering, sortDirection, completedIssues]);
+   }, [
+      issues,
+      totalIssues,
+      statuses,
+      grouping,
+      ordering,
+      sortDirection,
+      completedIssues,
+      projectId,
+      projectMilestones,
+   ]);
 
    const hiddenCount = Math.max(0, totalIssues.length - issues.length);
    const showFooter = hasActiveFilters && hiddenCount > 0;
+   const orderedIssueIds = useMemo(
+      () => groups.flatMap((entry) => entry.issues.map((issue) => issue.identifier)),
+      [groups]
+   );
+   const [selection, dispatchSelection] = useReducer(
+      issueSelectionReducer,
+      initialIssueSelectionState
+   );
+   const [focusedIssueId, setFocusedIssueId] = useState<string | null>(null);
+   const issueViewRef = useRef<HTMLDivElement>(null);
+   const pointerInsideView = useRef(false);
+   const bulkUpdate = useBulkUpdateIssues();
+   const visibleSelectedIssueIds = useMemo(
+      () => selection.selectedIds.filter((issueId) => orderedIssueIds.includes(issueId)),
+      [orderedIssueIds, selection.selectedIds]
+   );
+   const visibleSelectedIssues = useMemo(() => {
+      const selectedIds = new Set(visibleSelectedIssueIds);
+      return groups
+         .flatMap((entry) => entry.issues)
+         .filter((issue) => selectedIds.has(issue.identifier));
+   }, [groups, visibleSelectedIssueIds]);
+   const membersQuery = useMembers(undefined, visibleSelectedIssueIds.length > 0);
+   const bulkAssigneeOptions = useMemo(
+      () =>
+         membersQuery.isError || membersQuery.isPending
+            ? []
+            : getBulkIssueAssigneeOptions(
+                 visibleSelectedIssues.map((issue) => issue.teamId),
+                 membersQuery.data ?? []
+              ),
+      [membersQuery.data, membersQuery.isError, membersQuery.isPending, visibleSelectedIssues]
+   );
+   const bulkStatusOptions = useMemo(
+      () =>
+         getBulkIssueStatusOptions(
+            visibleSelectedIssues.map((issue) => issue.teamId),
+            statuses
+         ),
+      [statuses, visibleSelectedIssues]
+   );
+   const selectedIssueIds = useMemo(
+      () => new Set(visibleSelectedIssueIds),
+      [visibleSelectedIssueIds]
+   );
+
+   useEffect(() => {
+      dispatchSelection({ type: 'retain-visible', issueIds: orderedIssueIds });
+      setFocusedIssueId((current) =>
+         current && orderedIssueIds.includes(current) ? current : null
+      );
+   }, [orderedIssueIds]);
+
+   const handleToggleSelection = useCallback(
+      (issueId: string, extendRange = false) => {
+         if (bulkUpdate.isPending) return;
+         setFocusedIssueId(issueId);
+         if (extendRange) {
+            dispatchSelection({
+               type: 'extend-range',
+               issueId,
+               orderedIds: orderedIssueIds,
+               fromId: selection.anchorId ?? focusedIssueId ?? issueId,
+            });
+            return;
+         }
+         dispatchSelection({ type: 'toggle', issueId, orderedIds: orderedIssueIds });
+      },
+      [bulkUpdate.isPending, focusedIssueId, orderedIssueIds, selection.anchorId]
+   );
+
+   const handleIssueFocus = useCallback((issueId: string) => setFocusedIssueId(issueId), []);
+
+   useEffect(() => {
+      const handleKeyDown = (event: KeyboardEvent) => {
+         if (event.defaultPrevented || bulkUpdate.isPending) return;
+
+         const target = event.target instanceof HTMLElement ? event.target : null;
+         if (
+            target?.closest(
+               'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="toolbar"], [data-slot="popover-content"], [data-slot="context-menu-content"]'
+            )
+         ) {
+            return;
+         }
+
+         const activeElement = document.activeElement;
+         const isViewActive =
+            pointerInsideView.current ||
+            Boolean(activeElement && issueViewRef.current?.contains(activeElement));
+         if (!isViewActive) return;
+
+         const key = event.key.toLowerCase();
+         if (key === 'x' && focusedIssueId) {
+            if (event.repeat) return;
+            event.preventDefault();
+            if (event.shiftKey) {
+               dispatchSelection({
+                  type: 'extend-range',
+                  issueId: focusedIssueId,
+                  orderedIds: orderedIssueIds,
+                  fromId: focusedIssueId,
+               });
+            } else {
+               dispatchSelection({
+                  type: 'toggle',
+                  issueId: focusedIssueId,
+                  orderedIds: orderedIssueIds,
+               });
+            }
+            return;
+         }
+
+         if ((event.metaKey || event.ctrlKey) && key === 'a') {
+            if (orderedIssueIds.length === 0) return;
+            event.preventDefault();
+            dispatchSelection({ type: 'select-all', issueIds: orderedIssueIds });
+            return;
+         }
+
+         if (key === 'escape' && selection.selectedIds.length > 0) {
+            event.preventDefault();
+            dispatchSelection({ type: 'clear' });
+            return;
+         }
+
+         const isArrowKey = key === 'arrowdown' || key === 'arrowup';
+         const direction =
+            key === 'arrowdown' || key === 'j'
+               ? 'down'
+               : key === 'arrowup' || key === 'k'
+                 ? 'up'
+                 : null;
+         if (event.shiftKey && isArrowKey && focusedIssueId) {
+            const nextIssueId = getNextIssueFocusId(
+               orderedIssueIds,
+               focusedIssueId,
+               direction === 'down' ? 'down' : 'up'
+            );
+            if (!nextIssueId) return;
+            event.preventDefault();
+            dispatchSelection({
+               type: 'extend-range',
+               issueId: nextIssueId,
+               orderedIds: orderedIssueIds,
+               fromId: focusedIssueId,
+            });
+            setFocusedIssueId(nextIssueId);
+            return;
+         }
+
+         if (direction && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
+            const nextIssueId = getNextIssueFocusId(orderedIssueIds, focusedIssueId, direction);
+            if (!nextIssueId) return;
+            event.preventDefault();
+            setFocusedIssueId(nextIssueId);
+         }
+      };
+
+      document.addEventListener('keydown', handleKeyDown);
+      return () => document.removeEventListener('keydown', handleKeyDown);
+   }, [bulkUpdate.isPending, focusedIssueId, orderedIssueIds, selection.selectedIds.length]);
+
+   useEffect(() => {
+      if (!focusedIssueId) return;
+      const issueElements = issueViewRef.current?.querySelectorAll<HTMLElement>(
+         '[data-issue-selection-id]'
+      );
+      const focusedElement = Array.from(issueElements ?? []).find(
+         (element) => element.dataset.issueSelectionId === focusedIssueId
+      );
+      focusedElement?.scrollIntoView({ block: 'nearest' });
+   }, [focusedIssueId]);
+
+   const handleBulkUpdate = useCallback(
+      async (data: UpdateIssuePayload) => {
+         const identifiers = [...visibleSelectedIssueIds];
+         if (identifiers.length === 0) return;
+
+         try {
+            const result = await bulkUpdate.mutateAsync({
+               identifiers,
+               data,
+            });
+            dispatchSelection({ type: 'retain-visible', issueIds: result.failedIdentifiers });
+            if (result.failedIdentifiers.length > 0) {
+               toast.error(
+                  `Updated ${result.succeeded.length} issues. ${result.failedIdentifiers.length} could not be updated and remain selected.`
+               );
+            } else {
+               dispatchSelection({ type: 'clear' });
+               const updatedField =
+                  'statusId' in data ? 'Status' : 'assigneeId' in data ? 'Assignee' : 'Priority';
+               toast.success(`${updatedField} updated for ${result.succeeded.length} issues`);
+            }
+         } catch {
+            toast.error('Could not update the selected issues. They remain selected.');
+         }
+      },
+      [bulkUpdate, visibleSelectedIssueIds]
+   );
+   const handleBulkPriorityChange = useCallback(
+      (priorityId: string) => void handleBulkUpdate({ priorityId }),
+      [handleBulkUpdate]
+   );
+   const handleBulkStatusChange = useCallback(
+      (statusId: string) => void handleBulkUpdate({ statusId }),
+      [handleBulkUpdate]
+   );
+   const handleBulkAssigneeChange = useCallback(
+      (assigneeId: string | null) => void handleBulkUpdate({ assigneeId }),
+      [handleBulkUpdate]
+   );
 
    if (!isInitialized && isLoading) {
       if (isViewTypeGrid) {
@@ -337,40 +624,74 @@ export const GroupedIssuesView: FC<GroupedIssuesViewProps> = ({
          : [];
 
       return (
-         <DndProvider backend={HTML5Backend}>
-            <CustomDragLayer />
-            <div className="h-full flex flex-col">
-               <div className="flex-1 min-h-0 overflow-x-auto">
-                  <div className="flex h-full gap-3 px-2 py-2 min-w-max">
-                     {boardGroups.map((entry) => (
-                        <GroupIssues
-                           key={entry.group.id}
-                           group={entry.group}
-                           issues={entry.issues}
-                           count={entry.issues.length}
-                        />
-                     ))}
-                     {hiddenGroups.length > 0 && <HiddenColumns entries={hiddenGroups} />}
-                     {boardGroups.length === 0 && hiddenGroups.length === 0 && (
-                        <div className="flex items-center justify-center w-full min-h-[320px]">
-                           <EmptyIssuesState
-                              title={emptyStateTitle}
-                              subtitle={emptyStateSubtitle}
-                              description={emptyStateDescription}
+         <div
+            ref={issueViewRef}
+            role="region"
+            aria-label="Issues board"
+            aria-keyshortcuts="ArrowUp ArrowDown J K X Shift+ArrowUp Shift+ArrowDown Control+A Meta+A Escape"
+            tabIndex={0}
+            className="relative h-full min-h-0 outline-none"
+            onMouseEnter={() => {
+               pointerInsideView.current = true;
+            }}
+            onMouseLeave={() => {
+               pointerInsideView.current = false;
+            }}
+         >
+            <DndProvider backend={HTML5Backend}>
+               <CustomDragLayer />
+               <div className="h-full flex flex-col">
+                  <div className="flex-1 min-h-0 overflow-x-auto">
+                     <div className="flex h-full gap-3 px-2 py-2 min-w-max">
+                        {boardGroups.map((entry) => (
+                           <GroupIssues
+                              key={entry.group.id}
+                              group={entry.group}
+                              issues={entry.issues}
+                              count={entry.issues.length}
+                              selectedIssueIds={selectedIssueIds}
+                              focusedIssueId={focusedIssueId}
+                              selectionDisabled={bulkUpdate.isPending}
+                              onToggleSelection={handleToggleSelection}
+                              onFocusIssue={handleIssueFocus}
                               contextOptions={contextOptions}
-                              hasActiveFilters={hasActiveFilters}
                            />
-                        </div>
-                     )}
+                        ))}
+                        {hiddenGroups.length > 0 && <HiddenColumns entries={hiddenGroups} />}
+                        {boardGroups.length === 0 && hiddenGroups.length === 0 && (
+                           <div className="flex items-center justify-center w-full min-h-[320px]">
+                              <EmptyIssuesState
+                                 title={emptyStateTitle}
+                                 subtitle={emptyStateSubtitle}
+                                 description={emptyStateDescription}
+                                 contextOptions={contextOptions}
+                                 hasActiveFilters={hasActiveFilters}
+                              />
+                           </div>
+                        )}
+                     </div>
                   </div>
+                  {showFooter && (
+                     <div className="shrink-0 border-t bg-container">
+                        <HiddenByFiltersFooter hiddenCount={hiddenCount} />
+                     </div>
+                  )}
                </div>
-               {showFooter && (
-                  <div className="shrink-0 border-t bg-container">
-                     <HiddenByFiltersFooter hiddenCount={hiddenCount} />
-                  </div>
-               )}
-            </div>
-         </DndProvider>
+            </DndProvider>
+            <IssueBulkToolbar
+               selectedCount={visibleSelectedIssueIds.length}
+               isPending={bulkUpdate.isPending}
+               onPriorityChange={handleBulkPriorityChange}
+               assignees={bulkAssigneeOptions}
+               assigneesLoading={membersQuery.isPending}
+               assigneesError={membersQuery.isError}
+               onAssigneeChange={handleBulkAssigneeChange}
+               onRetryAssignees={() => void membersQuery.refetch()}
+               statuses={bulkStatusOptions}
+               onStatusChange={handleBulkStatusChange}
+               onClear={() => dispatchSelection({ type: 'clear' })}
+            />
+         </div>
       );
    }
 
@@ -378,32 +699,66 @@ export const GroupedIssuesView: FC<GroupedIssuesViewProps> = ({
    const listGroups = groups.filter((entry) => showEmptyGroups || entry.issues.length > 0);
 
    return (
-      <DndProvider backend={HTML5Backend}>
-         <CustomDragLayer />
-         <div className="h-full overflow-y-auto">
-            {listGroups.length === 0 && (
-               <div className="flex items-center justify-center w-full min-h-[320px]">
-                  <EmptyIssuesState
-                     title={emptyStateTitle}
-                     subtitle={emptyStateSubtitle}
-                     description={emptyStateDescription}
+      <div
+         ref={issueViewRef}
+         role="region"
+         aria-label="Issues list"
+         aria-keyshortcuts="ArrowUp ArrowDown J K X Shift+ArrowUp Shift+ArrowDown Control+A Meta+A Escape"
+         tabIndex={0}
+         className="relative h-full min-h-0 outline-none"
+         onMouseEnter={() => {
+            pointerInsideView.current = true;
+         }}
+         onMouseLeave={() => {
+            pointerInsideView.current = false;
+         }}
+      >
+         <DndProvider backend={HTML5Backend}>
+            <CustomDragLayer />
+            <div className="h-full overflow-y-auto">
+               {listGroups.length === 0 && (
+                  <div className="flex items-center justify-center w-full min-h-[320px]">
+                     <EmptyIssuesState
+                        title={emptyStateTitle}
+                        subtitle={emptyStateSubtitle}
+                        description={emptyStateDescription}
+                        contextOptions={contextOptions}
+                        hasActiveFilters={hasActiveFilters}
+                     />
+                  </div>
+               )}
+               {listGroups.map((entry) => (
+                  <GroupIssues
+                     key={entry.group.id}
+                     group={entry.group}
+                     issues={entry.issues}
+                     count={entry.issues.length}
+                     selectedIssueIds={selectedIssueIds}
+                     focusedIssueId={focusedIssueId}
+                     selectionDisabled={bulkUpdate.isPending}
+                     onToggleSelection={handleToggleSelection}
+                     onFocusIssue={handleIssueFocus}
                      contextOptions={contextOptions}
-                     hasActiveFilters={hasActiveFilters}
                   />
-               </div>
-            )}
-            {listGroups.map((entry) => (
-               <GroupIssues
-                  key={entry.group.id}
-                  group={entry.group}
-                  issues={entry.issues}
-                  count={entry.issues.length}
-               />
-            ))}
-            {showFooter && listGroups.length > 0 && (
-               <HiddenByFiltersFooter hiddenCount={hiddenCount} />
-            )}
-         </div>
-      </DndProvider>
+               ))}
+               {showFooter && listGroups.length > 0 && (
+                  <HiddenByFiltersFooter hiddenCount={hiddenCount} />
+               )}
+            </div>
+         </DndProvider>
+         <IssueBulkToolbar
+            selectedCount={visibleSelectedIssueIds.length}
+            isPending={bulkUpdate.isPending}
+            onPriorityChange={handleBulkPriorityChange}
+            assignees={bulkAssigneeOptions}
+            assigneesLoading={membersQuery.isPending}
+            assigneesError={membersQuery.isError}
+            onAssigneeChange={handleBulkAssigneeChange}
+            onRetryAssignees={() => void membersQuery.refetch()}
+            statuses={bulkStatusOptions}
+            onStatusChange={handleBulkStatusChange}
+            onClear={() => dispatchSelection({ type: 'clear' })}
+         />
+      </div>
    );
 };

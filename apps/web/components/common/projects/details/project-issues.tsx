@@ -44,13 +44,15 @@ import { useViewStore } from '@/store/view-store';
 import { useDisplaySettingsStore } from '@/store/display-settings-store';
 import { useSearchParams } from 'next/navigation';
 import QueryErrorState from '@/components/common/query-error-state';
-import { useIssueStatuses } from '@/hooks/queries/use-issue-statuses-query';
+import { useIssueStatusesForTeams } from '@/hooks/queries/use-issue-statuses-query';
+import { serializeIssueFilters } from '@/lib/issue-filter-query';
 
 /** Project "Issues" tab: the project's issues grouped by status. */
 export default function ProjectIssues({ projectId }: ProjectIssuesProps) {
    const { orgId } = useParams<{ orgId: string }>();
    const searchParams = useSearchParams();
    const activeViewId = searchParams.get('view');
+   const { filters, setFilters } = useFilterStore();
    const {
       data: project,
       isLoading,
@@ -58,7 +60,18 @@ export default function ProjectIssues({ projectId }: ProjectIssuesProps) {
       error: projectQueryError,
       refetch: refetchProject,
    } = useProject(projectId);
-   const { data: statusRecords } = useIssueStatuses(project?.teamId);
+   const projectTeamIds = useMemo(
+      () => (project ? [...new Set([project.teamId, ...(project.teamIds ?? [])])] : []),
+      [project]
+   );
+   const statusQueries = useIssueStatusesForTeams(projectTeamIds);
+   const statusRecords = [
+      ...new Map(
+         statusQueries
+            .flatMap((query) => query.data ?? [])
+            .map((status) => [status.id, status] as const)
+      ).values(),
+   ];
    const statuses = workflowStatuses(statusRecords);
    const {
       data: detail,
@@ -79,8 +92,7 @@ export default function ProjectIssues({ projectId }: ProjectIssuesProps) {
       isError: issuesError,
       error: issuesQueryError,
       refetch: refetchIssues,
-   } = useIssues({ projectId });
-   const { filters, setFilters } = useFilterStore();
+   } = useIssues({ projectId, advancedFilters: serializeIssueFilters(filters) });
    const { viewType, setViewType } = useViewStore();
    const { setDisplaySettings } = useDisplaySettingsStore();
    const isViewTypeGrid = viewType === 'grid';
@@ -113,7 +125,10 @@ export default function ProjectIssues({ projectId }: ProjectIssuesProps) {
       [allIssues, projectId, project?.id]
    );
 
-   const displayedIssues = useMemo(() => applyIssueFilters(issues, filters), [issues, filters]);
+   const displayedIssues = useMemo(
+      () => applyIssueFilters(issues, filters, detail?.milestones),
+      [issues, filters, detail?.milestones]
+   );
 
    if (projectError) {
       return (
@@ -174,13 +189,15 @@ export default function ProjectIssues({ projectId }: ProjectIssuesProps) {
 
    return (
       <div className="w-full h-full flex flex-col overflow-hidden">
-         <IssueFilterBar issues={issues} />
+         <IssueFilterBar issues={issues} projectMilestones={detail.milestones} />
          <div className="flex-1 min-h-0 w-full flex overflow-hidden">
             <div className="flex-1 min-w-0 h-full overflow-hidden">
                <GroupedIssuesView
                   issues={displayedIssues}
                   totalIssues={issues}
                   statuses={statuses}
+                  projectId={project.id}
+                  projectMilestones={detail.milestones}
                   isViewTypeGrid={isViewTypeGrid}
                   emptyStateTitle="Add issues to the project"
                   emptyStateSubtitle="Start building your project by creating an issue."

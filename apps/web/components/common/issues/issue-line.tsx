@@ -12,11 +12,31 @@ import { PrioritySelector } from './priority-selector';
 import { ProjectBadge } from './project-badge';
 import { StatusSelector } from './status-selector';
 import { motion } from 'motion/react';
+import { Check } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { IssueContextMenu } from './issue-context-menu';
 
-export function IssueLine({ issue, layoutId = false }: { issue: Issue; layoutId?: boolean }) {
+interface IssueLineProps {
+   issue: Issue;
+   layoutId?: boolean;
+   isSelected?: boolean;
+   isFocused?: boolean;
+   selectionDisabled?: boolean;
+   onToggleSelection?: (issueId: string, extendRange: boolean) => void;
+   onFocusIssue?: (issueId: string) => void;
+}
+
+export function IssueLine({
+   issue,
+   layoutId = false,
+   isSelected = false,
+   isFocused = false,
+   selectionDisabled = false,
+   onToggleSelection,
+   onFocusIssue,
+}: IssueLineProps) {
    const { orgId } = useParams<{ orgId: string }>();
    const { displayProperties } = useDisplaySettingsStore();
    const { data: cycles = [] } = useCycles(issue.teamId, { requireTeamId: true });
@@ -30,8 +50,36 @@ export function IssueLine({ issue, layoutId = false }: { issue: Issue; layoutId?
          <ContextMenuTrigger asChild>
             <motion.div
                {...(layoutId && { layoutId: `issue-line-${issue.identifier}` })}
-               className="w-full flex items-center justify-start h-11 px-6 hover:bg-sidebar/50"
+               className={cn(
+                  'group w-full flex items-center justify-start h-11 px-6 hover:bg-sidebar/50',
+                  isSelected && 'bg-sidebar/70',
+                  isFocused && 'ring-1 ring-inset ring-primary/25'
+               )}
+               data-issue-selection-id={issue.identifier}
+               onMouseEnter={() => onFocusIssue?.(issue.identifier)}
+               onFocusCapture={() => onFocusIssue?.(issue.identifier)}
             >
+               {onToggleSelection && (
+                  <button
+                     type="button"
+                     role="checkbox"
+                     aria-checked={isSelected}
+                     aria-label={`Select ${issue.identifier}`}
+                     disabled={selectionDisabled}
+                     onMouseDown={(event) => event.stopPropagation()}
+                     onClick={(event) => {
+                        event.stopPropagation();
+                        onToggleSelection(issue.identifier, event.shiftKey);
+                     }}
+                     className={cn(
+                        'mr-2 flex size-4 shrink-0 items-center justify-center rounded border border-muted-foreground/40 text-primary opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 disabled:cursor-not-allowed',
+                        (isSelected || selectionDisabled) && 'opacity-100',
+                        isSelected && 'border-primary bg-primary/10'
+                     )}
+                  >
+                     {isSelected && <Check className="size-3" aria-hidden="true" />}
+                  </button>
+               )}
                <div className="flex items-center gap-0.5">
                   {displayProperties.priority && (
                      <PrioritySelector priority={issue.priority} issueId={issue.id} />

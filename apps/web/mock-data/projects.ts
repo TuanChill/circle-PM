@@ -1,4 +1,4 @@
-import { Status, status } from '@/lib/workflow-status';
+import { status } from '@/lib/workflow-status';
 import type { ProjectStatusView } from '@/lib/project-status';
 import {
    Accessibility,
@@ -29,6 +29,7 @@ import { LabelInterface, labels } from './labels';
 import { Priority, priorities } from '@/lib/priority-catalog';
 import { projectHealth, ProjectHealth } from '@/lib/project-health';
 import type { ContentBlock } from './issue-details';
+import type { ProjectMilestone } from './project-details';
 export interface Project {
    id: string;
    name: string;
@@ -55,8 +56,22 @@ export interface Project {
    healthUpdatedAgoDays?: number;
    /** Subscription state for the authenticated member. */
    isSubscribed?: boolean;
+   /** IDs of visible projects blocking this project. */
+   blockedByIds?: string[];
+   /** IDs of visible projects blocked by this project. */
+   blockingIds?: string[];
+   /** Known dependency overlaps where the blocker ends after this project starts. */
+   violatedBlockedByIds?: string[];
+   /** Known dependency overlaps this project causes in downstream projects. */
+   violatedBlockingIds?: string[];
+   /** Dependency dates are incomplete, so a violation cannot be determined yet. */
+   unverifiedBlockedByIds?: string[];
+   /** Downstream dependency dates are incomplete, so no result can be determined yet. */
+   unverifiedBlockingIds?: string[];
    /** Persisted project members returned by the live API. */
    members?: User[];
+   /** Persisted milestones returned for projects visible to the current member. */
+   milestones?: ProjectMilestone[];
 }
 
 type BaseProject = Omit<

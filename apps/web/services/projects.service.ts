@@ -16,6 +16,20 @@ export interface ProjectUpdatePatchPayload {
    blocks?: Array<{ type: string; text: string }>;
 }
 
+export interface ProjectMilestonePayload {
+   name: string;
+   targetDate?: string;
+   description?: string;
+}
+
+export interface ProjectMilestonePatchPayload {
+   name?: string;
+   targetDate?: string | null;
+   description?: string | null;
+}
+
+export type ProjectDependencyRelation = 'blocked-by' | 'blocking';
+
 export const projectsService = {
    async getProjects(teamId?: string, workspaceId?: string): Promise<Project[]> {
       return apiClient<Project[]>('/circle/api/projects', {
@@ -72,6 +86,27 @@ export const projectsService = {
       });
    },
 
+   async createDependency(
+      id: string,
+      payload: { relation: ProjectDependencyRelation; projectId: string }
+   ): Promise<Project> {
+      return apiClient<Project>(`/circle/api/projects/${id}/dependencies`, {
+         method: 'POST',
+         body: JSON.stringify(payload),
+      });
+   },
+
+   async deleteDependency(
+      id: string,
+      relation: ProjectDependencyRelation,
+      relatedProjectId: string
+   ): Promise<Project> {
+      return apiClient<Project>(
+         `/circle/api/projects/${id}/dependencies/${relation}/${relatedProjectId}`,
+         { method: 'DELETE' }
+      );
+   },
+
    async deleteProject(id: string): Promise<{ success: boolean }> {
       return apiClient<{ success: boolean }>(`/circle/api/projects/${id}`, {
          method: 'DELETE',
@@ -117,10 +152,7 @@ export const projectsService = {
       return apiClient<Record<string, unknown>>(`/circle/api/projects/${id}/activity`);
    },
 
-   async addMilestone(
-      projectId: string,
-      payload: { name: string; targetDate?: string }
-   ): Promise<ProjectDetail> {
+   async addMilestone(projectId: string, payload: ProjectMilestonePayload): Promise<ProjectDetail> {
       return apiClient<ProjectDetail>(`/circle/api/projects/${projectId}/milestones`, {
          method: 'POST',
          body: JSON.stringify(payload),
@@ -132,5 +164,30 @@ export const projectsService = {
          `/circle/api/projects/${projectId}/milestones/${milestoneId}/toggle`,
          { method: 'PATCH' }
       );
+   },
+
+   async updateMilestone(
+      projectId: string,
+      milestoneId: string,
+      payload: ProjectMilestonePatchPayload
+   ): Promise<ProjectDetail> {
+      return apiClient<ProjectDetail>(
+         `/circle/api/projects/${projectId}/milestones/${milestoneId}`,
+         { method: 'PATCH', body: JSON.stringify(payload) }
+      );
+   },
+
+   async deleteMilestone(projectId: string, milestoneId: string): Promise<ProjectDetail> {
+      return apiClient<ProjectDetail>(
+         `/circle/api/projects/${projectId}/milestones/${milestoneId}`,
+         { method: 'DELETE' }
+      );
+   },
+
+   async reorderMilestones(projectId: string, milestoneIds: string[]): Promise<ProjectDetail> {
+      return apiClient<ProjectDetail>(`/circle/api/projects/${projectId}/milestones/order`, {
+         method: 'PUT',
+         body: JSON.stringify({ milestoneIds }),
+      });
    },
 };

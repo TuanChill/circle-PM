@@ -21,6 +21,9 @@ services:
   lark-bot-service:
     ports: !reset []
 
+  telegram-bot-service:
+    ports: !reset []
+
   etcd:
     ports: !reset []
 

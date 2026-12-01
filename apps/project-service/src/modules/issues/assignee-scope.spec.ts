@@ -4,13 +4,11 @@ describe('canAssignIssueToMember', () => {
   const valid = {
     memberExists: true,
     teamExists: true,
-    teamMembershipExists: true,
     workspaceMembershipExists: true,
   };
 
-  it('requires membership in both the issue team and its workspace', () => {
+  it('allows any workspace member to be assigned on a workspace-visible team', () => {
     expect(canAssignIssueToMember(valid)).toBe(true);
-    expect(canAssignIssueToMember({ ...valid, teamMembershipExists: false })).toBe(false);
     expect(canAssignIssueToMember({ ...valid, workspaceMembershipExists: false })).toBe(
       false,
     );

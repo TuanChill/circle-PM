@@ -3,7 +3,9 @@
 import type { IssueDetail } from '@/mock-data/issue-details';
 import type { Issue } from '@/mock-data/issues';
 import type { LabelInterface } from '@/mock-data/labels';
-import { GitPullRequestArrow } from 'lucide-react';
+import { ArrowUpRight, GitPullRequestArrow } from 'lucide-react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { AssigneeUser } from '../assignee-user';
 import { CycleSelector } from '../cycle-selector';
 import { LabelBadge } from '../label-badge';
@@ -13,8 +15,10 @@ import { StatusSelector } from '../status-selector';
 import { LabelSelector } from '@/components/layout/sidebar/create-new-issue/label-selector';
 import { RelationSelector } from '../relation-selector';
 import { ProjectSelector } from '@/components/layout/sidebar/create-new-issue/project-selector';
+import { MilestoneSelector } from '../milestone-selector';
 import { IssueRefRow } from './content-blocks';
 import { useDeleteIssueRelation, useUpdateIssue } from '@/hooks/queries/use-issues-query';
+import { buildMilestoneQuickFilterHref } from '@/lib/issue-filter-query';
 
 interface IssuePropertiesPanelProps {
    issue: Issue;
@@ -35,6 +39,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
  * assignee), cycle, labels, project + milestone, relations and linked PRs.
  */
 export function IssuePropertiesPanel({ issue, detail }: IssuePropertiesPanelProps) {
+   const { orgId } = useParams<{ orgId: string }>();
    const updateIssueMutation = useUpdateIssue();
    const deleteRelationMutation = useDeleteIssueRelation();
 
@@ -90,17 +95,40 @@ export function IssuePropertiesPanel({ issue, detail }: IssuePropertiesPanelProp
             <ProjectSelector
                project={issue.project}
                teamId={issue.teamId}
-               onChange={(project) =>
+               onChange={(project) => {
+                  if (project?.id === issue.project?.id) return;
                   updateIssueMutation.mutate({
                      identifier: issue.identifier,
-                     data: { projectId: project?.id ?? null },
-                  })
-               }
+                     data: { projectId: project?.id ?? null, milestone: null },
+                  });
+               }}
             />
-            {issue.project && detail.milestone && (
-               <div className="flex items-center gap-2 text-sm mt-1.5 pl-6 text-muted-foreground">
-                  <span className="size-2 rotate-45 border border-amber-400 shrink-0" />
-                  <span className="truncate">{detail.milestone}</span>
+            {issue.project && (
+               <div className="flex items-center gap-1.5 mt-1.5 pl-6">
+                  <MilestoneSelector
+                     projectId={issue.project.id}
+                     value={detail.milestone}
+                     onChange={(milestone) =>
+                        updateIssueMutation.mutate({
+                           identifier: issue.identifier,
+                           data: { milestone: milestone ?? null },
+                        })
+                     }
+                  />
+                  {detail.milestone && (
+                     <Link
+                        href={buildMilestoneQuickFilterHref(
+                           orgId ?? '',
+                           issue.project.id,
+                           detail.milestone
+                        )}
+                        aria-label={`Filter project issues by milestone ${detail.milestone}`}
+                        title="Open project issues with this milestone filter"
+                        className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                     >
+                        <ArrowUpRight className="size-3.5" />
+                     </Link>
+                  )}
                </div>
             )}
          </Section>

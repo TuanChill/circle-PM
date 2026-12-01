@@ -12,8 +12,14 @@ export class ProjectMilestone {
   @Property({ type: 'string' })
   name: string;
 
+  @Property({ type: 'text', nullable: true })
+  description?: string | null;
+
   @Property({ type: 'date', nullable: true })
-  targetDate?: Date;
+  targetDate?: Date | string;
+
+  @Property({ type: 'date', nullable: true })
+  completedAt?: Date | string | null;
 
   @Property({ type: 'boolean', default: false })
   completed: boolean;

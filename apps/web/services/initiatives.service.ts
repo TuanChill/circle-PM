@@ -14,11 +14,18 @@ export interface Initiative {
    target?: string;
    health: { id: string; name: string; color: string; description?: string };
    projectIds: string[];
+   parentInitiativeIds: string[];
+   childInitiativeIds: string[];
+   descendantInitiativeIds: string[];
+   rollupProjectIds: string[];
    labels: Array<{ id: string; name: string; color: string }>;
    resources: Array<{ label: string; url: string }>;
    projectCount: number;
    completedProjectCount: number;
    progressPercent: number;
+   rollupProjectCount: number;
+   rollupCompletedProjectCount: number;
+   rollupProgressPercent: number;
    activity?: Array<{
       id: string;
       event: string;
@@ -40,6 +47,7 @@ export interface Initiative {
 
 export interface InitiativeMutationPayload {
    workspaceId?: string;
+   parentInitiativeIds?: string[];
    name?: string;
    description?: string | null;
    icon?: string | null;
@@ -89,6 +97,13 @@ export const initiativesService = {
       return apiClient<Initiative>(`/circle/api/initiatives/${id}`, {
          method: 'PATCH',
          body: JSON.stringify(payload),
+      });
+   },
+
+   async replaceInitiativeParents(id: string, parentInitiativeIds: string[]): Promise<Initiative> {
+      return apiClient<Initiative>(`/circle/api/initiatives/${id}/parents`, {
+         method: 'PATCH',
+         body: JSON.stringify({ parentInitiativeIds }),
       });
    },
 

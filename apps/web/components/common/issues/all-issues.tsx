@@ -14,6 +14,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import { GroupedIssuesView } from './grouped-issues-view';
 import { InsightsPanel } from './insights-panel';
 import { SearchIssues } from './search-issues';
+import { serializeIssueFilters } from '@/lib/issue-filter-query';
 
 import { useIssues } from '@/hooks/queries/use-issues-query';
 import { useViews } from '@/hooks/queries/use-views-query';
@@ -37,7 +38,15 @@ export default function AllIssues({ categories }: AllIssuesProps) {
    const { viewType, setViewType } = useViewStore();
    const { filters, setFilters } = useFilterStore();
    const { setDisplaySettings } = useDisplaySettingsStore();
-   const { data: serverIssues = [], isError, error, refetch } = useIssues({ teamId });
+   const {
+      data: serverIssues = [],
+      isError,
+      error,
+      refetch,
+   } = useIssues({
+      teamId,
+      advancedFilters: serializeIssueFilters(filters),
+   });
    const { data: statusRecords } = useIssueStatuses(teamId);
    const { openPanel } = useRightPanelStore();
    const {

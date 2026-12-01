@@ -140,6 +140,18 @@ export class ProjectTemplatesService {
     if (teamId) await this.assertTeamAccess(teamId, workspaceId, memberId);
   }
 
+  private validateDefaultScope(
+    scope: 'workspace' | 'team',
+    teamId: string | undefined,
+    isDefault: boolean,
+  ) {
+    if (isDefault && (scope !== 'team' || !teamId)) {
+      throw new BadRequestException(
+        'Only a team-scoped project template can be its team default',
+      );
+    }
+  }
+
   async findAll(memberId: string, workspaceId?: string, teamId?: string) {
     const workspaceIds = workspaceId
       ? [(await this.assertWorkspaceAccess(workspaceId, memberId)).id]
@@ -170,6 +182,7 @@ export class ProjectTemplatesService {
   async create(dto: CreateProjectTemplateDto, memberId: string) {
     const workspace = await this.assertWorkspaceAccess(dto.workspaceId, memberId);
     await this.validateScope(dto.scope, dto.teamId, workspace.id, memberId);
+    this.validateDefaultScope(dto.scope, dto.teamId, dto.isDefault ?? false);
     await this.assertTemplateManager(workspace.id, dto.scope, dto.teamId, memberId);
     const name = dto.name.trim();
     if (!name) throw new BadRequestException('Template name is required');
@@ -179,7 +192,6 @@ export class ProjectTemplatesService {
       deletedAt: null,
     });
     if (duplicate) throw new ConflictException(`Template "${name}" already exists`);
-    if (dto.isDefault && dto.teamId) await this.clearDefault(dto.teamId, workspace.id);
     const template = new ProjectTemplate({
       workspaceId: workspace.id,
       name,
@@ -191,6 +203,8 @@ export class ProjectTemplatesService {
       config: this.normalizeConfig(dto.config),
     });
     await this.validateInstantiationReferences(template.config, workspace.id);
+    if (template.isDefault && template.teamId)
+      await this.clearDefault(template.teamId, workspace.id);
     this.em.persist(template);
     await this.em.flush();
     return template;
@@ -201,6 +215,12 @@ export class ProjectTemplatesService {
     const scope = dto.scope ?? template.scope;
     const teamId = dto.teamId ?? template.teamId;
     await this.validateScope(scope, teamId, template.workspaceId, memberId);
+    const isDefault =
+      scope === 'team' && teamId
+        ? (dto.isDefault ??
+          (template.scope === 'team' && template.teamId === teamId && template.isDefault))
+        : false;
+    this.validateDefaultScope(scope, teamId, isDefault);
     await this.assertTemplateManager(template.workspaceId, scope, teamId, memberId);
     const name = dto.name?.trim() || template.name;
     const duplicate = await this.em.findOne(ProjectTemplate, {
@@ -214,15 +234,14 @@ export class ProjectTemplatesService {
       ? this.normalizeConfig(dto.config)
       : this.normalizeConfig(template.config);
     await this.validateInstantiationReferences(config, template.workspaceId);
-    if (dto.isDefault && teamId)
-      await this.clearDefault(teamId, template.workspaceId, id);
+    if (isDefault && teamId) await this.clearDefault(teamId, template.workspaceId, id);
     Object.assign(template, {
       name,
       description:
         dto.description === undefined ? template.description : dto.description.trim(),
       scope,
       teamId: scope === 'team' ? teamId : undefined,
-      isDefault: dto.isDefault ?? template.isDefault,
+      isDefault,
       config,
     });
     await this.em.flush();

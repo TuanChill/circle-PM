@@ -13,6 +13,8 @@ import {
 import {
    countCompletedProjects,
    getInitiativeProjects,
+   getRollupInitiativeProjects,
+   indexProjects,
    INITIATIVE_STATUS_META,
 } from '@/lib/initiative-utils';
 import { Initiative } from '@/services/initiatives.service';
@@ -45,6 +47,7 @@ import { useMemo, useState } from 'react';
 import { AddProjectToInitiativePopover } from './add-project-to-initiative-popover';
 import { EditInitiativeDialog } from './edit-initiative-dialog';
 import { InitiativeProgressPanel } from './initiative-progress-panel';
+import { InitiativeHierarchySection } from './initiative-hierarchy-section';
 import { InitiativeStatusIcon } from './initiative-status-icon';
 import QueryErrorState from '@/components/common/query-error-state';
 
@@ -86,7 +89,12 @@ const GROUP_ORDER: { key: string; label: string; match: (project: Project) => bo
 function ProjectsSection({ initiative }: { initiative: Initiative }) {
    const { orgId } = useParams<{ orgId: string }>();
    const { data: liveProjects = [] } = useProjects();
-   const projects = getInitiativeProjects(initiative, liveProjects);
+   const projectIndex = useMemo(() => indexProjects(liveProjects), [liveProjects]);
+   const [showDescendantProjects, setShowDescendantProjects] = useState(true);
+   const directProjects = getInitiativeProjects(initiative, liveProjects, projectIndex);
+   const projects = showDescendantProjects
+      ? getRollupInitiativeProjects(initiative, liveProjects, projectIndex)
+      : directProjects;
    const groups = GROUP_ORDER.map((group) => ({
       ...group,
       projects: projects.filter(group.match),
@@ -96,10 +104,28 @@ function ProjectsSection({ initiative }: { initiative: Initiative }) {
       <section className="flex flex-col gap-2">
          <div className="flex items-center justify-between">
             <h2 className="text-lg font-medium">Projects</h2>
-            <AddProjectToInitiativePopover
-               initiativeId={initiative.id}
-               linkedProjectIds={initiative.projectIds}
-            />
+            <div className="flex items-center gap-2">
+               <div className="flex items-center rounded-md border p-0.5">
+                  <Button
+                     size="xs"
+                     variant={showDescendantProjects ? 'secondary' : 'ghost'}
+                     onClick={() => setShowDescendantProjects(true)}
+                  >
+                     All projects ({initiative.rollupProjectCount})
+                  </Button>
+                  <Button
+                     size="xs"
+                     variant={!showDescendantProjects ? 'secondary' : 'ghost'}
+                     onClick={() => setShowDescendantProjects(false)}
+                  >
+                     Direct ({initiative.projectCount})
+                  </Button>
+               </div>
+               <AddProjectToInitiativePopover
+                  initiativeId={initiative.id}
+                  linkedProjectIds={initiative.projectIds}
+               />
+            </div>
          </div>
          <div className="flex items-center gap-2 py-1.5 text-xs text-muted-foreground border-b">
             <span className="flex-1">Name</span>
@@ -155,6 +181,11 @@ function ProjectsSection({ initiative }: { initiative: Initiative }) {
                            '—'
                         )}
                      </span>
+                     {!initiative.projectIds.includes(project.id) && (
+                        <span className="hidden sm:inline-flex rounded border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                           Sub-initiative
+                        </span>
+                     )}
                      <span className="w-16 shrink-0 text-xs text-muted-foreground">
                         {project.percentComplete}%
                      </span>
@@ -162,6 +193,13 @@ function ProjectsSection({ initiative }: { initiative: Initiative }) {
                ))}
             </div>
          ))}
+         {projects.length === 0 && (
+            <p className="py-4 text-sm text-muted-foreground">
+               {showDescendantProjects
+                  ? 'No projects are linked to this initiative or its sub-initiatives.'
+                  : 'No projects are linked directly to this initiative.'}
+            </p>
+         )}
       </section>
    );
 }
@@ -180,6 +218,7 @@ function PropertyRow({ label, children }: { label: string; children: React.React
 function Overview({ initiative }: { initiative: Initiative }) {
    const { orgId } = useParams<{ orgId: string }>();
    const { data: liveProjects = [] } = useProjects();
+   const projectIndex = useMemo(() => indexProjects(liveProjects), [liveProjects]);
    const postUpdate = usePostInitiativeUpdate();
    const updateInitiativeUpdate = useUpdateInitiativeUpdate();
    const deleteInitiativeUpdate = useDeleteInitiativeUpdate();
@@ -197,8 +236,8 @@ function Overview({ initiative }: { initiative: Initiative }) {
    const [updateHealth, setUpdateHealth] = useState<
       'no-update' | 'on-track' | 'at-risk' | 'off-track'
    >('on-track');
-   const completed = countCompletedProjects(initiative, liveProjects);
-   const total = initiative.projectCount;
+   const completed = countCompletedProjects(initiative, liveProjects, projectIndex);
+   const total = initiative.rollupProjectCount;
 
    const submitUpdate = async () => {
       const text = updateText.trim();
@@ -334,6 +373,8 @@ function Overview({ initiative }: { initiative: Initiative }) {
                      <span className="text-muted-foreground">No resources</span>
                   )}
                </div>
+
+               <InitiativeHierarchySection initiative={initiative} />
 
                {isUpdateEditorOpen ? (
                   <div className="rounded-lg border p-3 space-y-3">

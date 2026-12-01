@@ -12,8 +12,14 @@ export type IssueAssignmentDeliveryStatus =
   tableName: 'issue_assignment_outbox',
   repository: () => IssueAssignmentOutboxRepository,
 })
-@Index({ properties: ['status', 'nextAttemptAt', 'leaseUntil'] })
-@Index({ properties: ['workspaceId', 'status'] })
+@Index({
+  name: 'issue_assignment_outbox_status_retry_lease_index',
+  properties: ['status', 'nextAttemptAt', 'leaseUntil'],
+})
+@Index({
+  name: 'issue_assignment_outbox_workspace_status_index',
+  properties: ['workspaceId', 'status'],
+})
 export class IssueAssignmentOutbox {
   [EntityRepositoryType]?: IssueAssignmentOutboxRepository;
 

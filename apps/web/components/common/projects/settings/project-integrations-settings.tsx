@@ -1,0 +1,84 @@
+'use client';
+
+import QueryErrorState from '@/components/common/query-error-state';
+import { SettingsSection, SettingsShell } from '@/components/common/settings/shared';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+   projectTelegramIntegrationKey,
+   projectTelegramIntegrationService,
+} from '@/services/project-telegram-integration.service';
+import { useQuery } from '@tanstack/react-query';
+import { Send } from 'lucide-react';
+import { useState } from 'react';
+import { ProjectTelegramLinkDialog } from './project-telegram-link-dialog';
+import { ProjectTelegramSubscriptionRow } from './project-telegram-subscription-row';
+
+/** Project settings tab: chat integrations (Telegram today). */
+export function ProjectIntegrationsSettings({ projectId }: { projectId: string }) {
+   const [linkOpen, setLinkOpen] = useState(false);
+   const query = useQuery({
+      queryKey: projectTelegramIntegrationKey(projectId),
+      queryFn: () => projectTelegramIntegrationService.get(projectId),
+   });
+   const data = query.data;
+
+   return (
+      <SettingsShell title="Project settings">
+         <SettingsSection
+            title="Telegram"
+            description="Post this project's activity to Telegram groups."
+            action={
+               data?.canManage ? (
+                  <Button type="button" size="sm" onClick={() => setLinkOpen(true)}>
+                     <Send className="size-4" />
+                     Connect group
+                  </Button>
+               ) : undefined
+            }
+         >
+            {query.isLoading && (
+               <div className="flex flex-col gap-2" aria-busy="true">
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+               </div>
+            )}
+            {query.isError && (
+               <QueryErrorState
+                  subject="Telegram groups"
+                  error={query.error}
+                  onRetry={() => query.refetch()}
+               />
+            )}
+            {data && data.subscriptions.length === 0 && (
+               <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+                  No Telegram groups connected yet.
+                  {!data.canManage &&
+                     ' Ask a workspace admin, team lead, or the project lead to connect one.'}
+               </p>
+            )}
+            {data && data.subscriptions.length > 0 && (
+               <ul className="rounded-lg border divide-y divide-border/60">
+                  {data.subscriptions.map((subscription) => (
+                     <ProjectTelegramSubscriptionRow
+                        key={subscription.id}
+                        projectId={projectId}
+                        subscription={subscription}
+                        eventTypes={data.eventTypes}
+                        canManage={data.canManage}
+                     />
+                  ))}
+               </ul>
+            )}
+         </SettingsSection>
+
+         {data?.canManage && (
+            <ProjectTelegramLinkDialog
+               projectId={projectId}
+               open={linkOpen}
+               onOpenChange={setLinkOpen}
+            />
+         )}
+      </SettingsShell>
+   );
+}

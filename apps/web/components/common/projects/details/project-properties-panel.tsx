@@ -15,13 +15,15 @@ import { format, parseISO } from 'date-fns';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ProjectProgressChart } from './project-progress-chart';
+import { ProjectDependencies } from './project-dependencies';
 import { StatusSelector } from '../status-selector';
 import { PrioritySelector } from '../priority-selector';
 import { LeadSelector } from '../lead-selector';
 import { DatePicker } from '../date-picker';
 import { useUpdateProject, useToggleMilestone } from '@/hooks/queries/use-projects-query';
 import { AddMilestonePopover } from '../add-milestone-popover';
-import { ArrowRight, Calendar, Check, Compass, Slack } from 'lucide-react';
+import { ProjectMilestonesList } from './project-milestones-list';
+import { ArrowRight, Calendar, Compass, Slack } from 'lucide-react';
 import { useMemo } from 'react';
 import { LabelSelector } from '@/components/layout/sidebar/create-new-issue/label-selector';
 import { ProjectMembersPicker } from '../project-members-picker';
@@ -378,54 +380,20 @@ export function ProjectPropertiesPanel({ project, detail, issues }: ProjectPrope
             </div>
          </div>
 
+         <ProjectDependencies project={project} />
+
          {/* Milestones */}
          <div className="px-5 py-4 border-b">
             <div className="flex items-center justify-between mb-2">
                <h3 className="text-sm font-medium">Milestones</h3>
                <AddMilestonePopover projectId={project.id} />
             </div>
-            {detail.milestones.length === 0 ? (
-               <p className="text-xs text-muted-foreground">
-                  Add milestones to organize work within your project and break it into more
-                  granular stages.
-               </p>
-            ) : (
-               <div className="flex flex-col gap-1.5">
-                  {detail.milestones.map((milestone) => (
-                     <button
-                        key={milestone.id}
-                        onClick={() =>
-                           toggleMilestone({ projectId: project.id, milestoneId: milestone.id })
-                        }
-                        className="flex items-center justify-between gap-2 text-sm text-left hover:bg-accent/50 rounded px-1 -mx-1"
-                     >
-                        <span className="flex items-center gap-2 min-w-0">
-                           <span
-                              className={
-                                 milestone.completed
-                                    ? 'size-4 rounded-full bg-violet-500 flex items-center justify-center shrink-0'
-                                    : 'size-4 rounded-full border border-muted-foreground/40 shrink-0'
-                              }
-                           >
-                              {milestone.completed && <Check className="size-2.5 text-white" />}
-                           </span>
-                           <span
-                              className={
-                                 milestone.completed
-                                    ? 'truncate line-through text-muted-foreground'
-                                    : 'truncate'
-                              }
-                           >
-                              {milestone.name}
-                           </span>
-                        </span>
-                        <span className="text-xs text-muted-foreground whitespace-nowrap">
-                           {formatDay(milestone.targetDate)}
-                        </span>
-                     </button>
-                  ))}
-               </div>
-            )}
+            <ProjectMilestonesList
+               orgId={orgId ?? ''}
+               projectId={project.id}
+               milestones={detail.milestones}
+               onToggle={(milestoneId) => toggleMilestone({ projectId: project.id, milestoneId })}
+            />
          </div>
 
          {/* Progress */}

@@ -37,6 +37,7 @@ interface CreateInitiativeDialogProps {
    trigger?: React.ReactNode;
    open?: boolean;
    onOpenChange?: (open: boolean) => void;
+   parentInitiativeIds?: string[];
 }
 
 const INITIATIVE_EMOJIS = [
@@ -77,6 +78,7 @@ export function CreateInitiativeDialog({
    trigger,
    open: controlledOpen,
    onOpenChange: setControlledOpen,
+   parentInitiativeIds,
 }: CreateInitiativeDialogProps) {
    const [internalOpen, setInternalOpen] = React.useState(false);
    const isControlled = controlledOpen !== undefined;
@@ -144,6 +146,7 @@ export function CreateInitiativeDialog({
          const payload = {
             name: trimmedName,
             workspaceId: orgId,
+            ...(parentInitiativeIds?.length ? { parentInitiativeIds } : {}),
             description: description.trim() || undefined,
             icon: selectedIcon,
             status,
@@ -194,7 +197,9 @@ export function CreateInitiativeDialog({
                      </div>
                      <div>
                         <DialogTitle className="text-base font-semibold">
-                           Create initiative
+                           {parentInitiativeIds?.length
+                              ? 'Create sub-initiative'
+                              : 'Create initiative'}
                         </DialogTitle>
                         <DialogDescription className="text-xs text-muted-foreground mt-0.5">
                            Initiatives coordinate multiple cross-team projects toward long-term

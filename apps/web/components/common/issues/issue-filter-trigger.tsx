@@ -8,6 +8,7 @@ import { useIssueFacets } from '@/hooks/queries/use-issues-query';
 import { useLabels } from '@/hooks/queries/use-labels-query';
 import { useMembers } from '@/hooks/queries/use-members-query';
 import { useProjects } from '@/hooks/queries/use-projects-query';
+import { useProjectDetail } from '@/hooks/queries/use-projects-query';
 import type { Issue } from '@/mock-data/issues';
 import { useFilterStore } from '@/store/filter-store';
 import { useMemo } from 'react';
@@ -19,26 +20,40 @@ import { buildIssueFilterColumns } from './issue-filter-columns';
  * Keep this selector on the same column contract as the applied-filter bar so
  * every supported issue field is reachable before a filter is active.
  */
-export function IssueFilterTrigger() {
+export function IssueFilterTrigger({ projectId }: { projectId?: string }) {
    const { filters, setFilters } = useFilterStore();
    const membersQuery = useMembers();
    const projectsQuery = useProjects();
    const cyclesQuery = useCycles();
    const labelsQuery = useLabels('issue');
-   const facetsQuery = useIssueFacets();
+   const facetsQuery = useIssueFacets(projectId ? { projectId } : undefined);
+   const projectDetailQuery = useProjectDetail(projectId ?? '', Boolean(projectId));
    const { data: members = [] } = membersQuery;
    const { data: projects = [] } = projectsQuery;
    const { data: cycles = [] } = cyclesQuery;
    const { data: labels = [] } = labelsQuery;
    const { data: facets } = facetsQuery;
 
-   const failedQuery = [membersQuery, projectsQuery, cyclesQuery, labelsQuery, facetsQuery].find(
-      (query) => query.isError
-   );
+   const failedQuery = [
+      membersQuery,
+      projectsQuery,
+      cyclesQuery,
+      labelsQuery,
+      facetsQuery,
+      ...(projectId ? [projectDetailQuery] : []),
+   ].find((query) => query.isError);
 
    const columnsConfig = useMemo(
-      () => buildIssueFilterColumns(members, projects, cycles, labels),
-      [members, projects, cycles, labels]
+      () =>
+         buildIssueFilterColumns(
+            members,
+            projects,
+            cycles,
+            labels,
+            undefined,
+            projectDetailQuery.data?.milestones
+         ),
+      [members, projects, cycles, labels, projectDetailQuery.data?.milestones]
    );
 
    const faceted = useMemo(

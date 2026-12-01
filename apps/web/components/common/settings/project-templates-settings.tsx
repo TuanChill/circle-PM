@@ -12,6 +12,8 @@ import {
    DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
    Select,
@@ -104,6 +106,7 @@ function TemplateEditor({
    const [description, setDescription] = useState('');
    const [scope, setScope] = useState<'workspace' | 'team'>('workspace');
    const [teamId, setTeamId] = useState('');
+   const [isDefault, setIsDefault] = useState(false);
    const [teamIds, setTeamIds] = useState<string[]>([]);
    const [statusId, setStatusId] = useState('in-progress');
    const [priorityId, setPriorityId] = useState('no-priority');
@@ -119,6 +122,7 @@ function TemplateEditor({
       setDescription(template?.description ?? '');
       setScope(template?.scope ?? 'workspace');
       setTeamId(template?.teamId ?? '');
+      setIsDefault(template?.isDefault ?? false);
       setTeamIds(
          project.teamIds ??
             (template?.scope === 'team' && template?.teamId ? [template.teamId] : [])
@@ -143,6 +147,7 @@ function TemplateEditor({
          description: description.trim() || undefined,
          scope,
          teamId: scope === 'team' ? teamId : undefined,
+         isDefault: scope === 'team' && isDefault,
          config: makeConfig(
             milestones,
             issues,
@@ -194,7 +199,10 @@ function TemplateEditor({
                   <div className="grid grid-cols-2 gap-3">
                      <Select
                         value={scope}
-                        onValueChange={(value: 'workspace' | 'team') => setScope(value)}
+                        onValueChange={(value: 'workspace' | 'team') => {
+                           setScope(value);
+                           if (value === 'workspace') setIsDefault(false);
+                        }}
                      >
                         <SelectTrigger>
                            <SelectValue />
@@ -219,6 +227,24 @@ function TemplateEditor({
                         </Select>
                      )}
                   </div>
+                  {scope === 'team' && (
+                     <div className="flex items-start gap-2 rounded-md border p-3">
+                        <Checkbox
+                           id="project-template-default"
+                           checked={isDefault}
+                           disabled={!teamId}
+                           onCheckedChange={(checked) => setIsDefault(checked === true)}
+                        />
+                        <div className="space-y-1">
+                           <Label htmlFor="project-template-default" className="text-sm">
+                              Make this the team’s default project template
+                           </Label>
+                           <p className="text-xs text-muted-foreground">
+                              It will be preselected when creating a project for this team.
+                           </p>
+                        </div>
+                     </div>
+                  )}
                   {scope === 'workspace' && (
                      <div>
                         <div className="flex items-center justify-between mb-2">

@@ -16,6 +16,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Button } from '../../ui/button';
 import { IssueDragType, IssueGrid } from './issue-grid';
 import { IssueLine } from './issue-line';
+import type { CreateIssueOptions } from '@/store/create-issue-store';
+import { useUpdateIssue } from '@/hooks/queries/use-issues-query';
 
 /**
  * Generic descriptor of an issue group. Groups are usually statuses but the
@@ -27,11 +29,13 @@ export interface IssueGroupDescriptor {
    color: string;
    icon: ReactNode;
    /** Which field this column represents; enables board drop for that field. */
-   groupBy?: 'status' | 'priority' | 'assignee' | 'project';
+   groupBy?: 'status' | 'priority' | 'assignee' | 'project' | 'milestone';
    status?: Status;
    priority?: Priority;
    assignee?: User | null;
    project?: Project;
+   projectId?: string;
+   milestone?: string | null;
 }
 
 interface GroupIssuesProps {
@@ -39,9 +43,25 @@ interface GroupIssuesProps {
    /** Issues of the group, already sorted upstream. */
    issues: Issue[];
    count: number;
+   selectedIssueIds: Set<string>;
+   focusedIssueId: string | null;
+   selectionDisabled: boolean;
+   onToggleSelection: (issueId: string, extendRange: boolean) => void;
+   onFocusIssue: (issueId: string) => void;
+   contextOptions?: CreateIssueOptions;
 }
 
-export function GroupIssues({ group, issues, count }: GroupIssuesProps) {
+export function GroupIssues({
+   group,
+   issues,
+   count,
+   selectedIssueIds,
+   focusedIssueId,
+   selectionDisabled,
+   onToggleSelection,
+   onFocusIssue,
+   contextOptions,
+}: GroupIssuesProps) {
    const { viewType } = useViewStore();
    const isViewTypeGrid = viewType === 'grid';
    const { openModal } = useCreateIssueStore();
@@ -82,7 +102,18 @@ export function GroupIssues({ group, issues, count }: GroupIssuesProps) {
                   variant="ghost"
                   onClick={(e) => {
                      e.stopPropagation();
-                     openModal(group.status);
+                     openModal({
+                        ...contextOptions,
+                        status: group.status ?? contextOptions?.status,
+                        project:
+                           group.groupBy === 'project'
+                              ? (group.project ?? null)
+                              : (group.project ?? contextOptions?.project),
+                        milestone:
+                           group.groupBy === 'milestone'
+                              ? group.milestone
+                              : contextOptions?.milestone,
+                     });
                   }}
                >
                   <Plus className="size-4" />
@@ -93,20 +124,56 @@ export function GroupIssues({ group, issues, count }: GroupIssuesProps) {
          {viewType === 'list' ? (
             <div className="space-y-0">
                {issues.map((issue) => (
-                  <IssueLine key={issue.id} issue={issue} layoutId={true} />
+                  <IssueLine
+                     key={issue.id}
+                     issue={issue}
+                     layoutId={true}
+                     isSelected={selectedIssueIds.has(issue.identifier)}
+                     isFocused={focusedIssueId === issue.identifier}
+                     selectionDisabled={selectionDisabled}
+                     onToggleSelection={onToggleSelection}
+                     onFocusIssue={onFocusIssue}
+                  />
                ))}
             </div>
          ) : (
-            <IssueGridList issues={issues} group={group} />
+            <IssueGridList
+               issues={issues}
+               group={group}
+               selectedIssueIds={selectedIssueIds}
+               focusedIssueId={focusedIssueId}
+               selectionDisabled={selectionDisabled}
+               onToggleSelection={onToggleSelection}
+               onFocusIssue={onFocusIssue}
+            />
          )}
       </div>
    );
 }
 
-const IssueGridList: FC<{ issues: Issue[]; group: IssueGroupDescriptor }> = ({ issues, group }) => {
+interface IssueGridListProps {
+   issues: Issue[];
+   group: IssueGroupDescriptor;
+   selectedIssueIds: Set<string>;
+   focusedIssueId: string | null;
+   selectionDisabled: boolean;
+   onToggleSelection: (issueId: string, extendRange: boolean) => void;
+   onFocusIssue: (issueId: string) => void;
+}
+
+const IssueGridList: FC<IssueGridListProps> = ({
+   issues,
+   group,
+   selectedIssueIds,
+   focusedIssueId,
+   selectionDisabled,
+   onToggleSelection,
+   onFocusIssue,
+}) => {
    const ref = useRef<HTMLDivElement>(null);
    const { updateIssueStatus, updateIssuePriority, updateIssueAssignee, updateIssueProject } =
       useIssuesStore();
+   const updateIssue = useUpdateIssue();
 
    // Set up drop functionality to accept only issue items.
    const [{ isOver }, drop] = useDrop(() => ({
@@ -133,6 +200,18 @@ const IssueGridList: FC<{ issues: Issue[]; group: IssueGroupDescriptor }> = ({ i
             case 'project':
                if (item.project?.id !== group.project?.id) {
                   updateIssueProject(item.id, group.project);
+               }
+               break;
+            case 'milestone':
+               if (
+                  group.projectId &&
+                  item.project?.id === group.projectId &&
+                  item.milestone !== group.milestone
+               ) {
+                  updateIssue.mutate({
+                     identifier: item.identifier,
+                     data: { milestone: group.milestone ?? '' },
+                  });
                }
                break;
          }
@@ -163,13 +242,23 @@ const IssueGridList: FC<{ issues: Issue[]; group: IssueGroupDescriptor }> = ({ i
                   }}
                >
                   <div className="bg-background border border-border rounded-md p-3 shadow-md max-w-[90%]">
-                     <p className="text-sm font-medium text-center">Drop to update status</p>
+                     <p className="text-sm font-medium text-center">
+                        Drop to update {group.groupBy === 'milestone' ? 'milestone' : group.groupBy}
+                     </p>
                   </div>
                </motion.div>
             )}
          </AnimatePresence>
          {issues.map((issue) => (
-            <IssueGrid key={issue.id} issue={issue} />
+            <IssueGrid
+               key={issue.id}
+               issue={issue}
+               isSelected={selectedIssueIds.has(issue.identifier)}
+               isFocused={focusedIssueId === issue.identifier}
+               selectionDisabled={selectionDisabled}
+               onToggleSelection={onToggleSelection}
+               onFocusIssue={onFocusIssue}
+            />
          ))}
       </div>
    );

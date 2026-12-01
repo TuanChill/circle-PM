@@ -1,7 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
    projectsService,
+   ProjectMilestonePatchPayload,
+   ProjectMilestonePayload,
    Project,
+   ProjectDependencyRelation,
    ProjectUpdatePatchPayload,
    ProjectUpdatePayload,
 } from '@/services/projects.service';
@@ -132,6 +135,56 @@ export function useUpdateProject() {
    });
 }
 
+export function useCreateProjectDependency() {
+   const queryClient = useQueryClient();
+
+   return useMutation({
+      mutationFn: ({
+         projectId,
+         relation,
+         relatedProjectId,
+      }: {
+         projectId: string;
+         relation: ProjectDependencyRelation;
+         relatedProjectId: string;
+      }) => projectsService.createDependency(projectId, { relation, projectId: relatedProjectId }),
+      onSuccess: (project, { relatedProjectId }) => {
+         queryClient.setQueryData(projectKeys.detail(project.id), project);
+         queryClient.invalidateQueries({ queryKey: projectKeys.detail(relatedProjectId) });
+         queryClient.invalidateQueries({ queryKey: projectKeys.lists() });
+         toast.success('Project dependency added');
+      },
+      onError: (error: Error) => {
+         toast.error(error.message || 'Failed to add project dependency');
+      },
+   });
+}
+
+export function useDeleteProjectDependency() {
+   const queryClient = useQueryClient();
+
+   return useMutation({
+      mutationFn: ({
+         projectId,
+         relation,
+         relatedProjectId,
+      }: {
+         projectId: string;
+         relation: ProjectDependencyRelation;
+         relatedProjectId: string;
+      }) => projectsService.deleteDependency(projectId, relation, relatedProjectId),
+      onSuccess: (project, { relatedProjectId }) => {
+         queryClient.setQueryData(projectKeys.detail(project.id), project);
+         queryClient.invalidateQueries({ queryKey: projectKeys.detail(relatedProjectId) });
+         queryClient.invalidateQueries({ queryKey: projectKeys.lists() });
+         toast.success('Project dependency removed');
+      },
+      onError: (error: Error) => {
+         toast.error(error.message || 'Failed to remove project dependency');
+      },
+   });
+}
+
 export function useDeleteProject() {
    const queryClient = useQueryClient();
 
@@ -210,10 +263,11 @@ export function useAddMilestone() {
          payload,
       }: {
          projectId: string;
-         payload: { name: string; targetDate?: string };
+         payload: ProjectMilestonePayload;
       }) => projectsService.addMilestone(projectId, payload),
       onSuccess: (_, { projectId }) => {
          queryClient.invalidateQueries({ queryKey: projectKeys.activity(projectId) });
+         queryClient.invalidateQueries({ queryKey: projectKeys.lists() });
          toast.success('Milestone added');
       },
       onError: (error: Error) => {
@@ -230,9 +284,61 @@ export function useToggleMilestone() {
          projectsService.toggleMilestone(projectId, milestoneId),
       onSuccess: (_, { projectId }) => {
          queryClient.invalidateQueries({ queryKey: projectKeys.activity(projectId) });
+         queryClient.invalidateQueries({ queryKey: projectKeys.lists() });
       },
       onError: (error: Error) => {
          toast.error(error.message || 'Failed to update milestone');
       },
+   });
+}
+
+export function useUpdateMilestone() {
+   const queryClient = useQueryClient();
+
+   return useMutation({
+      mutationFn: ({
+         projectId,
+         milestoneId,
+         payload,
+      }: {
+         projectId: string;
+         milestoneId: string;
+         payload: ProjectMilestonePatchPayload;
+      }) => projectsService.updateMilestone(projectId, milestoneId, payload),
+      onSuccess: (detail, { projectId }) => {
+         queryClient.setQueryData(projectKeys.activity(projectId), detail);
+         queryClient.invalidateQueries({ queryKey: projectKeys.lists() });
+         toast.success('Milestone updated');
+      },
+      onError: (error: Error) => toast.error(error.message || 'Failed to update milestone'),
+   });
+}
+
+export function useDeleteMilestone() {
+   const queryClient = useQueryClient();
+
+   return useMutation({
+      mutationFn: ({ projectId, milestoneId }: { projectId: string; milestoneId: string }) =>
+         projectsService.deleteMilestone(projectId, milestoneId),
+      onSuccess: (detail, { projectId }) => {
+         queryClient.setQueryData(projectKeys.activity(projectId), detail);
+         queryClient.invalidateQueries({ queryKey: projectKeys.lists() });
+         toast.success('Milestone deleted');
+      },
+      onError: (error: Error) => toast.error(error.message || 'Failed to delete milestone'),
+   });
+}
+
+export function useReorderMilestones() {
+   const queryClient = useQueryClient();
+
+   return useMutation({
+      mutationFn: ({ projectId, milestoneIds }: { projectId: string; milestoneIds: string[] }) =>
+         projectsService.reorderMilestones(projectId, milestoneIds),
+      onSuccess: (detail, { projectId }) => {
+         queryClient.setQueryData(projectKeys.activity(projectId), detail);
+         queryClient.invalidateQueries({ queryKey: projectKeys.lists() });
+      },
+      onError: (error: Error) => toast.error(error.message || 'Failed to reorder milestones'),
    });
 }

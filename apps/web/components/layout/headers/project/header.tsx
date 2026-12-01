@@ -47,6 +47,7 @@ const BASE_PROJECT_TABS = [
    { label: 'Overview', segment: 'overview' },
    { label: 'Activity', segment: 'activity' },
    { label: 'Issues', segment: 'issues' },
+   { label: 'Settings', segment: 'settings' },
 ];
 
 function ProjectTabs({ projectId }: { projectId: string }) {
@@ -292,8 +293,8 @@ export default function Header({ projectId }: { projectId: string }) {
             <div className="flex items-center gap-1 shrink-0">
                {isIssuesPath && (
                   <>
-                     <IssueFilterTrigger />
-                     <DisplayOptions />
+                     <IssueFilterTrigger projectId={project.id} />
+                     <DisplayOptions allowMilestoneGrouping />
                      <div className="h-4 w-px bg-border/60 mx-1" />
                   </>
                )}

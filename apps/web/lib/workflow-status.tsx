@@ -15,6 +15,8 @@ export type StatusCategory =
 
 export interface Status {
    id: string;
+   /** Team that owns a persisted workflow status; absent on legacy defaults. */
+   teamId?: string;
    name: string;
    color: string;
    category: StatusCategory;

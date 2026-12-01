@@ -77,7 +77,7 @@ export interface UpdateIssuePayload {
    labelIds?: string[];
    rank?: string;
    dueDate?: string;
-   milestone?: string;
+   milestone?: string | null;
 }
 
 export const issuesService = {
@@ -121,11 +121,19 @@ export const issuesService = {
       );
    },
 
-   async updateIssue(identifier: string, data: UpdateIssuePayload): Promise<Issue> {
+   /** `bulkOperationId` groups the PATCHes of one bulk edit so chat notifications are bundled. */
+   async updateIssue(
+      identifier: string,
+      data: UpdateIssuePayload,
+      options: { bulkOperationId?: string } = {}
+   ): Promise<Issue> {
       return normalizeIssue(
          await apiClient<Issue>(`/issues/${identifier}`, {
             method: 'PATCH',
             body: JSON.stringify(data),
+            ...(options.bulkOperationId
+               ? { headers: { 'X-Circle-Bulk-Operation-Id': options.bulkOperationId } }
+               : {}),
          })
       );
    },

@@ -9,8 +9,15 @@ import type { ProjectUpdateHealth } from '@/lib/project-health';
 export interface ProjectMilestone {
    id: string;
    name: string;
+   description?: string | null;
    targetDate?: string;
+   /** Server-recorded date when the milestone was completed; absent for legacy rows. */
+   completedAt?: string;
    completed: boolean;
+   /** Server-derived from linked issue states; absent only in legacy fixtures. */
+   progress?: number;
+   /** True for the first incomplete milestone in the persisted project order. */
+   isFocused?: boolean;
 }
 
 export type { ProjectUpdateHealth } from '@/lib/project-health';

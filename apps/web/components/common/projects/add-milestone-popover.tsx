@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Textarea } from '@/components/ui/textarea';
 import { useAddMilestone } from '@/hooks/queries/use-projects-query';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -15,6 +16,7 @@ interface AddMilestonePopoverProps {
 export function AddMilestonePopover({ projectId }: AddMilestonePopoverProps) {
    const [open, setOpen] = useState(false);
    const [name, setName] = useState('');
+   const [description, setDescription] = useState('');
    const [targetDate, setTargetDate] = useState('');
    const { mutate: addMilestone, isPending } = useAddMilestone();
 
@@ -22,10 +24,18 @@ export function AddMilestonePopover({ projectId }: AddMilestonePopoverProps) {
       const trimmed = name.trim();
       if (!trimmed) return;
       addMilestone(
-         { projectId, payload: { name: trimmed, targetDate: targetDate || undefined } },
+         {
+            projectId,
+            payload: {
+               name: trimmed,
+               description: description.trim() || undefined,
+               targetDate: targetDate || undefined,
+            },
+         },
          {
             onSuccess: () => {
                setName('');
+               setDescription('');
                setTargetDate('');
                setOpen(false);
             },
@@ -47,6 +57,12 @@ export function AddMilestonePopover({ projectId }: AddMilestonePopoverProps) {
                onChange={(e) => setName(e.target.value)}
                onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
                autoFocus
+            />
+            <Textarea
+               aria-label="Milestone description"
+               placeholder="Description"
+               value={description}
+               onChange={(e) => setDescription(e.target.value)}
             />
             <Input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
             <Button size="sm" onClick={handleSubmit} disabled={!name.trim() || isPending}>

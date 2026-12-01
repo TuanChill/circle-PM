@@ -15,9 +15,12 @@ import { format, parseISO } from 'date-fns';
 import { renderProjectIcon } from '@/lib/project-utils';
 import { renderPriorityIcon } from '@/lib/priority-utils';
 import { ArrowLeft, ArrowRight, Check, ChevronDown } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ProjectPeekPanel } from './project-peek-panel';
+import { ProjectTimelineMilestones } from './project-timeline-milestones';
 import { ProjectGroup } from './projects';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useDeleteProjectDependency } from '@/hooks/queries/use-projects-query';
 
 interface ProjectsTimelineProps {
    groups: ProjectGroup[];
@@ -127,6 +130,12 @@ const dateRangeLabel = (project: Project) => {
 interface Viewport {
    left: number;
    width: number;
+}
+
+interface TimelineDependency {
+   blockingProject: Project;
+   blockedProject: Project;
+   status: 'clear' | 'violated';
 }
 
 /**
@@ -247,8 +256,84 @@ export default function ProjectsTimeline({ groups }: ProjectsTimelineProps) {
    const [viewport, setViewport] = useState<Viewport | null>(null);
    const [zoom, setZoom] = useState<TimelineZoom>('year');
    const [peekProjectId, setPeekProjectId] = useState<string | null>(null);
+   const [rowCenters, setRowCenters] = useState<Map<string, number>>(() => new Map());
+   const [activeDependencyId, setActiveDependencyId] = useState<string | null>(null);
    const scrollRef = useRef<HTMLDivElement>(null);
+   const contentRef = useRef<HTMLDivElement>(null);
+   const rowElements = useRef(new Map<string, HTMLDivElement>());
    const frameRef = useRef<number | null>(null);
+   const deleteDependency = useDeleteProjectDependency();
+
+   const visibleProjects = useMemo(() => groups.flatMap((group) => group.projects), [groups]);
+   const visibleProjectsById = useMemo(
+      () => new Map(visibleProjects.map((project) => [project.id, project])),
+      [visibleProjects]
+   );
+   const dependencies = useMemo<TimelineDependency[]>(() => {
+      const edges: TimelineDependency[] = [];
+      const seen = new Set<string>();
+
+      for (const blockedProject of visibleProjects) {
+         for (const blockingProjectId of blockedProject.blockedByIds ?? []) {
+            const blockingProject = visibleProjectsById.get(blockingProjectId);
+            if (!blockingProject || !blockingProject.targetDate || !blockedProject.startDate) {
+               // Linear anchors dependency lines to the blocker end and blocked start. Circle
+               // has no predicted-end date yet, so omit lines whose date anchor is unknown.
+               continue;
+            }
+
+            const edgeId = `${blockingProject.id}:${blockedProject.id}`;
+            if (seen.has(edgeId)) continue;
+            seen.add(edgeId);
+            edges.push({
+               blockingProject,
+               blockedProject,
+               status: (blockedProject.violatedBlockedByIds ?? []).includes(blockingProject.id)
+                  ? 'violated'
+                  : 'clear',
+            });
+         }
+      }
+
+      return edges;
+   }, [visibleProjects, visibleProjectsById]);
+
+   const measureRowCenters = useCallback(() => {
+      const content = contentRef.current;
+      if (!content) return;
+      const contentTop = content.getBoundingClientRect().top;
+      const next = new Map<string, number>();
+
+      for (const [projectId, element] of rowElements.current) {
+         next.set(
+            projectId,
+            element.getBoundingClientRect().top - contentTop + element.offsetHeight / 2
+         );
+      }
+
+      setRowCenters((current) => {
+         if (
+            current.size === next.size &&
+            [...next].every(([projectId, center]) => current.get(projectId) === center)
+         ) {
+            return current;
+         }
+         return next;
+      });
+   }, []);
+
+   useEffect(() => {
+      const content = contentRef.current;
+      if (!content) return;
+      const frame = requestAnimationFrame(measureRowCenters);
+      const observer = new ResizeObserver(measureRowCenters);
+      observer.observe(content);
+      for (const element of rowElements.current.values()) observer.observe(element);
+      return () => {
+         cancelAnimationFrame(frame);
+         observer.disconnect();
+      };
+   }, [groups, measureRowCenters]);
 
    const monthWidth = monthWidthOf(zoom);
    const totalWidth = totalWidthOf(monthWidth);
@@ -369,7 +454,7 @@ export default function ProjectsTimeline({ groups }: ProjectsTimelineProps) {
          </div>
 
          <div ref={scrollRef} onScroll={handleScroll} className="w-full h-full overflow-auto">
-            <div style={{ width: totalWidth }} className="relative min-h-full">
+            <div ref={contentRef} style={{ width: totalWidth }} className="relative min-h-full">
                {/* Month scale: month names, weekly ticks and date labels */}
                <div className="sticky top-0 z-20 border-b bg-container select-none">
                   <div className="relative flex">
@@ -452,7 +537,14 @@ export default function ProjectsTimeline({ groups }: ProjectsTimelineProps) {
                         </div>
                         <div className="py-1">
                            {group.projects.map((project) => (
-                              <div key={project.id} className="relative h-9 flex items-center">
+                              <div
+                                 key={project.id}
+                                 ref={(element) => {
+                                    if (element) rowElements.current.set(project.id, element);
+                                    else rowElements.current.delete(project.id);
+                                 }}
+                                 className="relative h-9 flex items-center"
+                              >
                                  <TimelineBar
                                     project={project}
                                     monthWidth={monthWidth}
@@ -463,6 +555,13 @@ export default function ProjectsTimeline({ groups }: ProjectsTimelineProps) {
                                        )
                                     }
                                  />
+                                 {displayProperties.milestones && (
+                                    <ProjectTimelineMilestones
+                                       project={project}
+                                       monthWidth={monthWidth}
+                                       offsetFor={offsetFor}
+                                    />
+                                 )}
                                  {showProjectList && (
                                     <div className="sticky left-0 z-10 flex items-center gap-1.5 w-56 shrink-0 px-4 h-9 bg-container/95 backdrop-blur-sm text-xs border-r border-border/40">
                                        <span className="inline-flex size-5 bg-muted/50 items-center justify-center rounded shrink-0">
@@ -512,6 +611,114 @@ export default function ProjectsTimeline({ groups }: ProjectsTimelineProps) {
                      </div>
                   ))}
                </div>
+
+               {displayProperties.dependencies && dependencies.length > 0 && (
+                  <>
+                     <svg
+                        aria-label="Project dependency relationships"
+                        className="pointer-events-none absolute inset-0 z-[8] h-full w-full overflow-visible"
+                     >
+                        {dependencies.map(({ blockingProject, blockedProject, status }) => {
+                           const fromY = rowCenters.get(blockingProject.id);
+                           const toY = rowCenters.get(blockedProject.id);
+                           if (fromY === undefined || toY === undefined) return null;
+
+                           const fromX = offsetFor(blockingProject.targetDate, monthWidth);
+                           const toX = offsetFor(blockedProject.startDate, monthWidth);
+                           const bendX = (fromX + toX) / 2;
+                           const dependencyId = `${blockingProject.id}:${blockedProject.id}`;
+                           const color =
+                              status === 'violated' ? 'var(--destructive)' : 'var(--primary)';
+
+                           return (
+                              <path
+                                 key={dependencyId}
+                                 d={`M ${fromX} ${fromY} C ${bendX} ${fromY}, ${bendX} ${toY}, ${toX} ${toY}`}
+                                 fill="none"
+                                 stroke={color}
+                                 strokeWidth="1.5"
+                                 strokeDasharray={status === 'violated' ? '4 3' : undefined}
+                              />
+                           );
+                        })}
+                     </svg>
+
+                     {dependencies.map(({ blockingProject, blockedProject, status }) => {
+                        const fromY = rowCenters.get(blockingProject.id);
+                        const toY = rowCenters.get(blockedProject.id);
+                        if (fromY === undefined || toY === undefined) return null;
+
+                        const fromX = offsetFor(blockingProject.targetDate, monthWidth);
+                        const toX = offsetFor(blockedProject.startDate, monthWidth);
+                        const dependencyId = `${blockingProject.id}:${blockedProject.id}`;
+                        const label =
+                           status === 'violated' ? 'Date conflict' : 'No date conflict detected';
+
+                        return (
+                           <Popover
+                              key={dependencyId}
+                              open={activeDependencyId === dependencyId}
+                              onOpenChange={(open) =>
+                                 setActiveDependencyId(open ? dependencyId : null)
+                              }
+                           >
+                              <PopoverTrigger asChild>
+                                 <button
+                                    type="button"
+                                    aria-label={`${blockingProject.name} blocks ${blockedProject.name}. ${label}. Open dependency actions.`}
+                                    title={`${blockingProject.name} blocks ${blockedProject.name} · ${label}`}
+                                    className="pointer-events-auto absolute z-[9] size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-container bg-primary shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    style={{ left: (fromX + toX) / 2, top: (fromY + toY) / 2 }}
+                                 />
+                              </PopoverTrigger>
+                              <PopoverContent align="center" className="w-64 p-3">
+                                 <p className="text-xs text-muted-foreground">Project dependency</p>
+                                 <p className="mt-1 text-sm font-medium">
+                                    {blockingProject.name} blocks {blockedProject.name}
+                                 </p>
+                                 <p
+                                    className={cn(
+                                       'mt-1 text-xs',
+                                       status === 'violated'
+                                          ? 'text-destructive'
+                                          : 'text-muted-foreground'
+                                    )}
+                                 >
+                                    {label}
+                                 </p>
+                                 <div className="mt-3 flex items-center justify-between gap-2">
+                                    <button
+                                       type="button"
+                                       className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                                       onClick={() => {
+                                          setActiveDependencyId(null);
+                                          setPeekProjectId(blockedProject.id);
+                                       }}
+                                    >
+                                       Open project
+                                    </button>
+                                    <button
+                                       type="button"
+                                       disabled={deleteDependency.isPending}
+                                       className="text-xs text-destructive underline-offset-2 hover:underline disabled:opacity-50"
+                                       onClick={() => {
+                                          deleteDependency.mutate({
+                                             projectId: blockedProject.id,
+                                             relation: 'blocked-by',
+                                             relatedProjectId: blockingProject.id,
+                                          });
+                                          setActiveDependencyId(null);
+                                       }}
+                                    >
+                                       Remove dependency
+                                    </button>
+                                 </div>
+                              </PopoverContent>
+                           </Popover>
+                        );
+                     })}
+                  </>
+               )}
             </div>
          </div>
       </div>

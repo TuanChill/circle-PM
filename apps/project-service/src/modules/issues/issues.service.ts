@@ -2,6 +2,7 @@ import { EntityManager, LockMode } from '@mikro-orm/core';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { v7 } from 'uuid';
 import {
+  hasAdvancedIssueFilterColumn,
   matchesAdvancedIssueFilters,
   parseAdvancedIssueFilters,
 } from './advanced-issue-filter';
@@ -15,6 +16,7 @@ import {
   UpdateIssueDto,
 } from './dto/issue.dto';
 import { IssueEstimateSettings, validateIssueEstimate } from './issue-estimates';
+import { commentSummary, publishIssueActivity } from './issue-integration-events';
 import { resolveIssueMilestone } from './issue-milestone-scope';
 import {
   getIssuePropertyValidationError,
@@ -146,10 +148,9 @@ export class IssuesService {
 
   private async validateAssigneeId(assigneeId: string | undefined, teamId: string) {
     if (!assigneeId) return;
-    const [member, team, teamMembership] = await Promise.all([
+    const [member, team] = await Promise.all([
       this.em.findOne(Member, { id: assigneeId }),
       this.em.findOne(Team, { id: teamId }),
-      this.em.findOne(TeamMember, { teamId, memberId: assigneeId }),
     ]);
     const workspaceMembership = team?.workspaceId
       ? await this.em.findOne(WorkspaceMember, {
@@ -161,12 +162,11 @@ export class IssuesService {
       !canAssignIssueToMember({
         memberExists: Boolean(member),
         teamExists: Boolean(team),
-        teamMembershipExists: Boolean(teamMembership),
         workspaceMembershipExists: Boolean(workspaceMembership),
       })
     ) {
       throw new BadRequestException(
-        `Assignee ${assigneeId} is not a member of team ${teamId}`,
+        `Assignee ${assigneeId} is not a member of the workspace for team ${teamId}`,
       );
     }
   }
@@ -416,6 +416,7 @@ export class IssuesService {
       subissues: subissues.length > 0 ? subissues : undefined,
       rank: issue.rank,
       dueDate: issue.dueDate ? issue.dueDate.toISOString().split('T')[0] : undefined,
+      milestone: issue.milestone ?? undefined,
       isSubscribed: subscribedIssueIdentifiers.has(issue.identifier),
     };
   }
@@ -447,6 +448,11 @@ export class IssuesService {
     }
 
     const advancedFilters = parseAdvancedIssueFilters(query?.advancedFilters);
+    if (hasAdvancedIssueFilterColumn(advancedFilters, 'milestone') && !query?.projectId) {
+      throw new BadRequestException(
+        'Milestone filters require a project-scoped issue list',
+      );
+    }
     const where: any = { teamId: { $in: accessibleTeamIds } };
 
     if (query?.teamId) {
@@ -490,9 +496,11 @@ export class IssuesService {
 
     const issues = await this.em.find(Issue, where, {
       orderBy: { rank: 'ASC', createdAt: 'DESC' },
-      // Evaluate saved-view filters before applying the default list cap so a
-      // valid match beyond the first page is not silently omitted.
-      limit: query?.limit ?? (advancedFilters.length > 0 ? undefined : 200),
+      // Evaluate saved-view and project filters before applying the default
+      // list cap so project pages and valid saved views include every match.
+      limit:
+        query?.limit ??
+        (query?.projectId || advancedFilters.length > 0 ? undefined : 200),
       offset: query?.offset,
     });
 
@@ -1340,6 +1348,12 @@ export class IssuesService {
       text: 'created this issue',
     });
     this.em.persist(activity);
+    await publishIssueActivity(this.em, {
+      issue,
+      actorId,
+      event: 'created',
+      summary: 'created this issue',
+    });
 
     if (dto.assigneeId && dto.assigneeId !== actorId) {
       const actor = await this.em.findOne(Member, { id: actorId });
@@ -1368,7 +1382,12 @@ export class IssuesService {
     return this.findOne(identifier, actorId);
   }
 
-  async update(identifierOrId: string, dto: UpdateIssueDto, actorId: string) {
+  async update(
+    identifierOrId: string,
+    dto: UpdateIssueDto,
+    actorId: string,
+    options: { correlationId?: string } = {},
+  ) {
     const issue = await this.em.findOne(Issue, {
       $or: [{ identifier: identifierOrId }, { id: identifierOrId }],
     });
@@ -1424,6 +1443,18 @@ export class IssuesService {
     }
 
     const nextProjectId = dto.projectId !== undefined ? dto.projectId : issue.projectId;
+    const publishActivity = (event: string, summary: string) =>
+      publishIssueActivity(this.em, {
+        issue: {
+          identifier: issue.identifier,
+          title: issue.title,
+          projectId: nextProjectId,
+        },
+        actorId,
+        event,
+        summary,
+        correlationId: options.correlationId,
+      });
     if (nextProjectId) {
       await this.validateProjectForTeam(nextProjectId, nextTeamId, actorId);
     }
@@ -1487,6 +1518,7 @@ export class IssuesService {
           text: 'changed the title',
         }),
       );
+      await publishActivity('title', 'changed the title');
     }
     if (dto.description !== undefined && dto.description !== issue.description) {
       issue.description = dto.description;
@@ -1503,6 +1535,7 @@ export class IssuesService {
           text: 'updated the description',
         }),
       );
+      await publishActivity('description', 'updated the description');
     }
     if (dto.descriptionBlocks !== undefined)
       issue.descriptionBlocks = dto.descriptionBlocks;
@@ -1523,6 +1556,7 @@ export class IssuesService {
           text: `changed status to ${statusName}`,
         });
         this.em.persist(act);
+        await publishActivity('status', `changed status to ${statusName}`);
 
         const name = await getActorName();
         const statusRecipients = await this.resolveRecipients(issue, actorId);
@@ -1546,6 +1580,7 @@ export class IssuesService {
           text: `set priority to ${ALL_PRIORITIES[dto.priorityId]?.name || dto.priorityId}`,
         });
         this.em.persist(act);
+        await publishActivity('priority', act.text ?? 'changed priority');
         const priorityRecipients = await this.resolveRecipients(issue, actorId);
         await this.notifyMany(
           issue.identifier,
@@ -1571,6 +1606,12 @@ export class IssuesService {
                 : `set estimate to ${dto.estimate}`,
           }),
         );
+        await publishActivity(
+          'estimate',
+          dto.estimate === null
+            ? 'removed the estimate'
+            : `set estimate to ${dto.estimate}`,
+        );
       }
     }
     if (dto.assigneeId !== undefined) {
@@ -1583,6 +1624,16 @@ export class IssuesService {
         text: dto.assigneeId ? `assigned to ${dto.assigneeId}` : 'unassigned',
       });
       this.em.persist(act);
+
+      if ((dto.assigneeId ?? null) !== (previousAssigneeId ?? null)) {
+        const assignee = dto.assigneeId
+          ? await this.em.findOne(Member, { id: dto.assigneeId })
+          : null;
+        await publishActivity(
+          'assignment',
+          dto.assigneeId ? `assigned to ${assignee?.name || 'a member'}` : 'unassigned',
+        );
+      }
 
       if (dto.assigneeId && dto.assigneeId !== previousAssigneeId) {
         await this.ensureSubscription(issue.identifier, dto.assigneeId);
@@ -1809,6 +1860,12 @@ export class IssuesService {
       });
       transactionalEm.persist(comment);
       for (const attachment of attachments) attachment.commentId = comment.id;
+      await publishIssueActivity(transactionalEm, {
+        issue,
+        actorId,
+        event: 'comment',
+        summary: commentSummary(textContent),
+      });
       await transactionalEm.flush();
     });
 

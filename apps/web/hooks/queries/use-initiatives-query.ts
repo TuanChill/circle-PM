@@ -66,6 +66,24 @@ export function useUpdateInitiative() {
    });
 }
 
+export function useReplaceInitiativeParents() {
+   const queryClient = useQueryClient();
+
+   return useMutation({
+      mutationFn: ({ id, parentInitiativeIds }: { id: string; parentInitiativeIds: string[] }) =>
+         initiativesService.replaceInitiativeParents(id, parentInitiativeIds),
+      onSuccess: (updated) => {
+         queryClient.invalidateQueries({ queryKey: initiativeKeys.lists() });
+         queryClient.invalidateQueries({ queryKey: initiativeKeys.details() });
+         queryClient.setQueryData(initiativeKeys.detail(updated.id), updated);
+         toast.success('Initiative hierarchy updated');
+      },
+      onError: (error: Error) => {
+         toast.error(error.message || 'Failed to update initiative hierarchy');
+      },
+   });
+}
+
 export function useDeleteInitiative() {
    const queryClient = useQueryClient();
 

@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { useParams } from 'next/navigation';
 import { useWorkspaces } from './use-workspaces-query';
 
-export function useMembers(workspaceId?: string) {
+export function useMembers(workspaceId?: string, enabled = true) {
    const { orgId } = useParams<{ orgId?: string }>();
    const { data: workspaces = [], isFetched: workspacesFetched } = useWorkspaces();
    const resolvedWorkspaceId =
@@ -15,7 +15,8 @@ export function useMembers(workspaceId?: string) {
    return useQuery({
       queryKey: memberKeys.list(resolvedWorkspaceId),
       queryFn: () => membersService.getMembers(resolvedWorkspaceId),
-      enabled: !hasRouteWorkspace || (workspacesFetched && Boolean(resolvedWorkspaceId)),
+      enabled:
+         enabled && (!hasRouteWorkspace || (workspacesFetched && Boolean(resolvedWorkspaceId))),
    });
 }
 

@@ -16,10 +16,17 @@ import { ProjectBadge } from './project-badge';
 import { StatusSelector } from './status-selector';
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { IssueContextMenu } from './issue-context-menu';
+import { Check } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 export const IssueDragType = 'ISSUE';
 type IssueGridProps = {
    issue: Issue;
+   isSelected?: boolean;
+   isFocused?: boolean;
+   selectionDisabled?: boolean;
+   onToggleSelection?: (issueId: string, extendRange: boolean) => void;
+   onFocusIssue?: (issueId: string) => void;
 };
 
 // Custom DragLayer component to render the drag preview
@@ -77,7 +84,14 @@ export function CustomDragLayer() {
    );
 }
 
-export function IssueGrid({ issue }: IssueGridProps) {
+export function IssueGrid({
+   issue,
+   isSelected = false,
+   isFocused = false,
+   selectionDisabled = false,
+   onToggleSelection,
+   onFocusIssue,
+}: IssueGridProps) {
    const ref = useRef<HTMLDivElement>(null);
    const { orgId } = useParams<{ orgId: string }>();
    const { displayProperties } = useDisplaySettingsStore();
@@ -109,8 +123,15 @@ export function IssueGrid({ issue }: IssueGridProps) {
          <ContextMenuTrigger asChild>
             <motion.div
                ref={ref}
-               className="w-full p-3 bg-background rounded-md shadow-xs border border-border/50 cursor-default"
+               className={cn(
+                  'group w-full p-3 bg-background rounded-md shadow-xs border border-border/50 cursor-default',
+                  isSelected && 'border-primary/70 bg-primary/[0.03]',
+                  isFocused && 'ring-1 ring-primary/40'
+               )}
                layoutId={`issue-grid-${issue.identifier}`}
+               data-issue-selection-id={issue.identifier}
+               onMouseEnter={() => onFocusIssue?.(issue.identifier)}
+               onFocusCapture={() => onFocusIssue?.(issue.identifier)}
                style={{
                   opacity: isDragging ? 0.5 : 1,
                   cursor: isDragging ? 'grabbing' : 'default',
@@ -118,6 +139,30 @@ export function IssueGrid({ issue }: IssueGridProps) {
             >
                <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-1.5">
+                     {onToggleSelection && (
+                        <button
+                           type="button"
+                           role="checkbox"
+                           aria-checked={isSelected}
+                           aria-label={`Select ${issue.identifier}`}
+                           disabled={selectionDisabled}
+                           onMouseDown={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                           }}
+                           onClick={(event) => {
+                              event.stopPropagation();
+                              onToggleSelection(issue.identifier, event.shiftKey);
+                           }}
+                           className={cn(
+                              'flex size-4 shrink-0 items-center justify-center rounded border border-muted-foreground/40 text-primary opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 disabled:cursor-not-allowed',
+                              (isSelected || selectionDisabled) && 'opacity-100',
+                              isSelected && 'border-primary bg-primary/10'
+                           )}
+                        >
+                           {isSelected && <Check className="size-3" aria-hidden="true" />}
+                        </button>
+                     )}
                      {displayProperties.priority && (
                         <PrioritySelector priority={issue.priority} issueId={issue.id} />
                      )}

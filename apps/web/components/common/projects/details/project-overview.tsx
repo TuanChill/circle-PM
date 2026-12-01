@@ -23,6 +23,7 @@ import { markdownToContentBlocks } from '@/lib/markdown-to-content-blocks';
 import { ProjectResourcesEditor } from './project-resources-editor';
 import { FileAttachments } from '@/components/common/attachments/file-attachments';
 import QueryErrorState from '@/components/common/query-error-state';
+import { ProjectDependencies } from './project-dependencies';
 
 interface ProjectOverviewProps {
    projectId: string;
@@ -80,7 +81,7 @@ export default function ProjectOverview({ projectId }: ProjectOverviewProps) {
       isError: isIssuesError,
       error: issuesError,
       refetch: refetchIssues,
-   } = useIssues();
+   } = useIssues({ projectId });
    const issues = useMemo(
       () => allIssues.filter((issue) => issue.project?.id === project?.id),
       [allIssues, project?.id]
@@ -308,6 +309,8 @@ export default function ProjectOverview({ projectId }: ProjectOverviewProps) {
                            resources={detail.resources}
                         />
                      </div>
+
+                     <ProjectDependencies project={project} compact />
 
                      <FileAttachments target={{ projectId: project.id }} />
                   </div>

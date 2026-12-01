@@ -6,7 +6,13 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 export type ProjectsViewType = 'timeline' | 'board' | 'list';
 export type ProjectsTab = 'all' | 'active';
 export type ProjectsGrouping = 'team' | 'none';
-export type ProjectsOrdering = 'start-date' | 'target-date' | 'title';
+export type ProjectsOrdering =
+   | 'start-date'
+   | 'target-date'
+   | 'title'
+   | 'priority'
+   | 'status'
+   | 'health';
 export type ClosedProjectsFilter = 'all' | 'hide';
 
 export type ProjectDisplayPropertyKey =
@@ -18,7 +24,8 @@ export type ProjectDisplayPropertyKey =
    | 'members'
    | 'targetDate'
    | 'issues'
-   | 'labels';
+   | 'labels'
+   | 'dependencies';
 
 export const PROJECT_DISPLAY_PROPERTIES: { key: ProjectDisplayPropertyKey; label: string }[] = [
    { key: 'milestones', label: 'Milestones' },
@@ -30,6 +37,7 @@ export const PROJECT_DISPLAY_PROPERTIES: { key: ProjectDisplayPropertyKey; label
    { key: 'targetDate', label: 'Target date' },
    { key: 'issues', label: 'Issues' },
    { key: 'labels', label: 'Labels' },
+   { key: 'dependencies', label: 'Dependencies' },
 ];
 
 const DEFAULT_PROPERTIES: Record<ProjectDisplayPropertyKey, boolean> = {
@@ -42,6 +50,7 @@ const DEFAULT_PROPERTIES: Record<ProjectDisplayPropertyKey, boolean> = {
    targetDate: true,
    issues: true,
    labels: false,
+   dependencies: true,
 };
 
 interface ProjectsDisplayState {
@@ -104,6 +113,18 @@ export const useProjectsDisplayStore = create<ProjectsDisplayState>()(
       }),
       {
          name: 'projects-display-settings-v2',
+         version: 1,
+         migrate: (persistedState) => {
+            const state = persistedState as Partial<ProjectsDisplayState>;
+            return {
+               ...DEFAULTS,
+               ...state,
+               displayProperties: {
+                  ...DEFAULT_PROPERTIES,
+                  ...state.displayProperties,
+               },
+            };
+         },
          storage: createJSONStorage(() => localStorage),
       }
    )

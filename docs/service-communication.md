@@ -28,6 +28,7 @@ External traffic reaches the services over **HTTP**, routed by Apache APISIX (or
 - **notification-service** — HTTP + gRPC listener, and a gRPC client of user-service.
 - **project-service** — HTTP + gRPC listener. It owns workspaces/issues and serves durable issue-assignment notifications to internal consumers.
 - **lark-bot-service** — private HTTP health endpoint and a gRPC client of project-service. It sends workspace-scoped issue assignment notices to Lark.
+- **telegram-bot-service** — private HTTP health endpoint and a gRPC client of project-service. It posts project activity to linked Telegram groups. Single replica.
 
 ---
 
@@ -40,6 +41,7 @@ External traffic reaches the services over **HTTP**, routed by Apache APISIX (or
 | notification-service | 3303 | **3313** | `NOTIFICATION_SERVICE_APP_PORT`, `GRPC_NOTIFICATION_SERVICE_HOST/PORT` |
 | project-service | 3304 | **3314** | `PROJECT_SERVICE_APP_PORT`, `GRPC_PROJECT_SERVICE_HOST/PORT` |
 | lark-bot-service | 3305 | — (client only) | `LARK_BOT_SERVICE_APP_PORT`, `GRPC_PROJECT_SERVICE_HOST/PORT` |
+| telegram-bot-service | 3306 | — (client only) | `TELEGRAM_BOT_SERVICE_APP_PORT`, `GRPC_PROJECT_SERVICE_HOST/PORT` |
 
 > ⚠️ **Note:**
 > - Clients dial the host setting the server binds to. For Docker Compose, use the service hostname `project-service`; for a native process use a reachable host such as `127.0.0.1`.
@@ -160,3 +162,17 @@ Mapping table: `libs/common/src/utilities/grpc-status.util.ts`.
 `project-service` writes an assignment outbox row in the issue transaction. The row includes the Circle workspace ID, issue snapshot, assignee, and delivery state. `lark-bot-service` claims ready rows over the private `ProjectService` gRPC contract, resolves that workspace's Lark app/group/member mapping, sends the message, then acknowledges or schedules a retry. The contract is in `libs/common/src/grpc/proto/project.proto` and `project-grpc.interface.ts`.
 
 The app secret is stored encrypted with AES-256-GCM. Lark is optional: Circle builds and runs without `LARK_INTEGRATION_ENCRYPTION_KEY`, but Lark notifications cannot be configured or delivered until the key is set to the same 32-byte hexadecimal value in `project-service` and `lark-bot-service`. Generate it with `openssl rand -hex 32`; keep it in the deployment secret manager and retain the key to decrypt saved workspace integrations. The project gRPC port is exposed only to the Compose network in production.
+
+## Project activity delivery (integration outbox)
+
+`project-service` writes `integration_events` and per-subscription `integration_deliveries` in the same transaction as project and issue activity (`modules/integrations/integration-event-publisher.ts`). Channel adapters consume them through six `ProjectService` RPCs, all keyed by `channel`:
+
+| RPC | Used for |
+|---|---|
+| `ClaimIntegrationDeliveries` | Lease the oldest pending delivery per subscription (bulk operations bundled by correlation id) |
+| `AcknowledgeIntegrationDelivery` / `FailIntegrationDelivery` | Settle a leased bundle; fail can retry, give up, or disable the subscription |
+| `UpdateIntegrationDestination` | Chat moved (Telegram supergroup migration) |
+| `MarkIntegrationDestinationRemoved` | Bot removed from the chat |
+| `ConsumeIntegrationLinkCode` | Bind a chat to a project with a one-time code |
+
+`telegram-bot-service` is the only adapter today. Setup and operations: [telegram-bot-setup.md](./telegram-bot-setup.md). The Lark assignment outbox above is separate and unchanged.

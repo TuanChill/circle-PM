@@ -35,6 +35,7 @@ const GROUPINGS: { value: GroupingKey; label: string }[] = [
    { value: 'assignee', label: 'Assignee' },
    { value: 'priority', label: 'Priority' },
    { value: 'project', label: 'Project' },
+   { value: 'milestone', label: 'Milestone' },
    { value: 'none', label: 'No grouping' },
 ];
 
@@ -42,6 +43,7 @@ const BOARD_COLUMNS: { value: GroupingKey; label: string }[] = [
    { value: 'status', label: 'Status' },
    { value: 'assignee', label: 'Assignee' },
    { value: 'priority', label: 'Priority' },
+   { value: 'milestone', label: 'Milestone' },
 ];
 
 const ORDERINGS: { value: OrderingKey; label: string }[] = [
@@ -51,6 +53,7 @@ const ORDERINGS: { value: OrderingKey; label: string }[] = [
 ];
 
 interface DisplayOptionsProps {
+   allowMilestoneGrouping?: boolean;
    onSave?: () => void;
    onCancel?: () => void;
    hasUnsavedChanges?: boolean;
@@ -60,7 +63,12 @@ interface DisplayOptionsProps {
  * Linear-style "Display Options" popover:
  * Matches Linear 1:1 in both List mode and Board mode.
  */
-export function DisplayOptions({ onSave, onCancel, hasUnsavedChanges }: DisplayOptionsProps) {
+export function DisplayOptions({
+   allowMilestoneGrouping = false,
+   onSave,
+   onCancel,
+   hasUnsavedChanges,
+}: DisplayOptionsProps) {
    const { viewType, setViewType } = useViewStore();
    const {
       grouping,
@@ -91,6 +99,14 @@ export function DisplayOptions({ onSave, onCancel, hasUnsavedChanges }: DisplayO
       ordering === 'priority' &&
       completedIssues === 'all' &&
       !showEmptyGroups;
+   const groupingOptions = allowMilestoneGrouping
+      ? GROUPINGS
+      : GROUPINGS.filter((option) => option.value !== 'milestone');
+   const boardColumns = allowMilestoneGrouping
+      ? BOARD_COLUMNS
+      : BOARD_COLUMNS.filter((option) => option.value !== 'milestone');
+   const selectedGrouping =
+      grouping === 'milestone' && !allowMilestoneGrouping ? 'status' : grouping;
 
    return (
       <Popover>
@@ -175,14 +191,14 @@ export function DisplayOptions({ onSave, onCancel, hasUnsavedChanges }: DisplayO
                            Grouping
                         </span>
                         <Select
-                           value={grouping}
+                           value={selectedGrouping}
                            onValueChange={(v) => setGrouping(v as GroupingKey)}
                         >
                            <SelectTrigger className="h-7 w-36 text-xs bg-background/50">
                               <SelectValue />
                            </SelectTrigger>
                            <SelectContent>
-                              {GROUPINGS.map((option) => (
+                              {groupingOptions.map((option) => (
                                  <SelectItem
                                     key={option.value}
                                     value={option.value}
@@ -217,14 +233,14 @@ export function DisplayOptions({ onSave, onCancel, hasUnsavedChanges }: DisplayO
                            Columns
                         </span>
                         <Select
-                           value={grouping}
+                           value={selectedGrouping}
                            onValueChange={(v) => setGrouping(v as GroupingKey)}
                         >
                            <SelectTrigger className="h-7 w-36 text-xs bg-background/50">
                               <SelectValue />
                            </SelectTrigger>
                            <SelectContent>
-                              {BOARD_COLUMNS.map((option) => (
+                              {boardColumns.map((option) => (
                                  <SelectItem
                                     key={option.value}
                                     value={option.value}

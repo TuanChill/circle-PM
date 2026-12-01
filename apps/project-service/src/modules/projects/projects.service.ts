@@ -8,21 +8,27 @@ import {
 import { v7, validate } from 'uuid';
 import {
   CreateMilestoneDto,
+  CreateProjectDependencyDto,
   CreateProjectDto,
   CreateProjectUpdateDto,
+  ReorderMilestonesDto,
+  UpdateMilestoneDto,
   UpdateProjectDto,
   UpdateProjectUpdateDto,
 } from './dto/project.dto';
+import { calculateProjectMilestoneSignals } from './project-milestone-progress';
 import { getProjectPropertyValidationError } from './project-rules';
 import { isProjectScopeVisible, projectIssueWhere } from './project-scope';
 import {
   Initiative,
   Issue,
+  IssueActivity,
   Label,
   LabelGroup,
   Member,
   Project,
   ProjectActivity,
+  ProjectDependency,
   ProjectLabel,
   ProjectMember,
   ProjectMilestone,
@@ -35,6 +41,8 @@ import {
   Workspace,
   WorkspaceMember,
 } from '../../data-access';
+import { projectActivityEventType } from '../integrations/integration-event-catalog';
+import { publishIntegrationEvent } from '../integrations/integration-event-publisher';
 import { assertMutuallyExclusiveLabelSelection } from '../labels/label-rules';
 import { isLabelAvailableForTeam } from '../labels/label-scope';
 import { WorkspacesService } from '../workspaces/workspaces.service';
@@ -86,6 +94,28 @@ const HEALTH_DATA: Record<
   },
 };
 
+function parseMilestoneTargetDate(value?: string | null): Date | undefined {
+  if (value == null) return undefined;
+  const targetDate = new Date(`${value}T00:00:00.000Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/u.test(value) ||
+    Number.isNaN(targetDate.getTime()) ||
+    targetDate.toISOString().slice(0, 10) !== value
+  ) {
+    throw new BadRequestException(
+      'Milestone target date must be a valid YYYY-MM-DD date',
+    );
+  }
+  return targetDate;
+}
+
+function dateOnly(value?: Date | string | null): string | undefined {
+  if (value == null) return undefined;
+  return typeof value === 'string'
+    ? value.slice(0, 10)
+    : value.toISOString().slice(0, 10);
+}
+
 const PRIORITY_DATA: Record<string, { id: string; name: string }> = {
   'no-priority': { id: 'no-priority', name: 'No priority' },
   urgent: { id: 'urgent', name: 'Urgent' },
@@ -93,6 +123,15 @@ const PRIORITY_DATA: Record<string, { id: string; name: string }> = {
   medium: { id: 'medium', name: 'Medium' },
   low: { id: 'low', name: 'Low' },
 };
+
+interface ProjectDependencyIds {
+  blockedByIds: string[];
+  blockingIds: string[];
+  violatedBlockedByIds: string[];
+  violatedBlockingIds: string[];
+  unverifiedBlockedByIds: string[];
+  unverifiedBlockingIds: string[];
+}
 
 @Injectable()
 export class ProjectsService {
@@ -299,13 +338,22 @@ export class ProjectsService {
     }
   }
 
-  private recordActivity(
+  private async recordActivity(
     projectId: string,
     actorId: string,
     event: string,
     metadata: Record<string, unknown> = {},
   ) {
     this.em.persist(new ProjectActivity({ projectId, actorId, event, metadata }));
+    const eventType = projectActivityEventType(event);
+    if (eventType) {
+      await publishIntegrationEvent(this.em, {
+        projectId,
+        eventType,
+        actorId,
+        summary: this.activityText(event, metadata),
+      });
+    }
   }
 
   private activityText(event: string, metadata: Record<string, unknown>) {
@@ -320,6 +368,12 @@ export class ProjectsService {
         return 'updated project teams';
       case 'milestone_added':
         return `added milestone ${String(metadata.name ?? '')}`.trim();
+      case 'milestone_updated':
+        return `updated milestone ${String(metadata.name ?? '')}`.trim();
+      case 'milestone_deleted':
+        return `deleted milestone ${String(metadata.name ?? '')}`.trim();
+      case 'milestones_reordered':
+        return 'reordered project milestones';
       case 'milestone_toggled':
         return `${metadata.completed ? 'completed' : 'reopened'} a milestone`;
       case 'health_update':
@@ -342,6 +396,14 @@ export class ProjectsService {
     isSubscribed = false,
     projectWorkspaceId?: string,
     customStatuses: Map<string, ProjectStatus> = new Map(),
+    dependencies: ProjectDependencyIds = {
+      blockedByIds: [],
+      blockingIds: [],
+      violatedBlockedByIds: [],
+      violatedBlockingIds: [],
+      unverifiedBlockedByIds: [],
+      unverifiedBlockingIds: [],
+    },
   ) {
     const labelIds = projectLabels
       .filter((pl) => pl.projectId === project.id)
@@ -423,7 +485,150 @@ export class ProjectsService {
       description: project.description,
       resources: project.resources,
       isSubscribed,
+      blockedByIds: dependencies.blockedByIds,
+      blockingIds: dependencies.blockingIds,
+      violatedBlockedByIds: dependencies.violatedBlockedByIds,
+      violatedBlockingIds: dependencies.violatedBlockingIds,
+      unverifiedBlockedByIds: dependencies.unverifiedBlockedByIds,
+      unverifiedBlockingIds: dependencies.unverifiedBlockingIds,
     };
+  }
+
+  private transformProjectMilestones(
+    milestones: ProjectMilestone[],
+    issues: Pick<Issue, 'milestone' | 'statusCategory'>[],
+  ) {
+    const signals = calculateProjectMilestoneSignals(milestones, issues);
+    return milestones.map((milestone) => ({
+      id: milestone.id,
+      name: milestone.name,
+      description: milestone.description,
+      targetDate: dateOnly(milestone.targetDate),
+      completedAt: dateOnly(milestone.completedAt),
+      completed: milestone.completed,
+      progress: signals.get(milestone.id)?.progress ?? 0,
+      isFocused: signals.get(milestone.id)?.isFocused ?? false,
+    }));
+  }
+
+  /** Return only relationships whose two projects remain visible to the actor. */
+  private async findProjectDependencyIds(
+    projectIds: string[],
+    memberId: string,
+    knownVisibleProjectIds?: Set<string>,
+  ) {
+    const uniqueProjectIds = [...new Set(projectIds)];
+    const result = new Map<string, ProjectDependencyIds>(
+      uniqueProjectIds.map((id) => [
+        id,
+        {
+          blockedByIds: [],
+          blockingIds: [],
+          violatedBlockedByIds: [],
+          violatedBlockingIds: [],
+          unverifiedBlockedByIds: [],
+          unverifiedBlockingIds: [],
+        },
+      ]),
+    );
+    if (uniqueProjectIds.length === 0) return result;
+
+    const dependencies = await this.em.find(ProjectDependency, {
+      $or: [
+        { blockingProjectId: { $in: uniqueProjectIds } },
+        { blockedProjectId: { $in: uniqueProjectIds } },
+      ],
+    });
+    if (dependencies.length === 0) return result;
+
+    const candidateIds = [
+      ...new Set(
+        dependencies.flatMap((dependency) => [
+          dependency.blockingProjectId,
+          dependency.blockedProjectId,
+        ]),
+      ),
+    ];
+    const projects = await this.em.find(Project, { id: { $in: candidateIds } });
+    const links = await this.em.find(ProjectTeam, {
+      projectId: { $in: projects.map((project) => project.id) },
+    });
+    const teamIdsByProject = new Map<string, string[]>();
+    for (const project of projects) teamIdsByProject.set(project.id, [project.teamId]);
+    for (const link of links) {
+      const teamIds = teamIdsByProject.get(link.projectId) ?? [];
+      if (!teamIds.includes(link.teamId)) teamIds.push(link.teamId);
+      teamIdsByProject.set(link.projectId, teamIds);
+    }
+    const allTeamIds = [...new Set([...teamIdsByProject.values()].flat())];
+    const teams = await this.em.find(Team, { id: { $in: allTeamIds } });
+    const workspaceByTeamId = new Map(teams.map((team) => [team.id, team.workspaceId]));
+    const workspaceIdByProject = new Map<string, string | undefined>();
+    for (const project of projects) {
+      const workspaceIds = new Set(
+        (teamIdsByProject.get(project.id) ?? [])
+          .map((teamId) => workspaceByTeamId.get(teamId))
+          .filter(Boolean),
+      );
+      workspaceIdByProject.set(
+        project.id,
+        workspaceIds.size === 1 ? [...workspaceIds][0] : undefined,
+      );
+    }
+    const accessibleTeamIds = new Set(
+      memberId ? await this.workspacesService.getAccessibleTeamIds(memberId) : allTeamIds,
+    );
+    const visibleProjectIds = new Set(
+      projects
+        .filter(
+          (project) =>
+            (!knownVisibleProjectIds || knownVisibleProjectIds.has(project.id)) &&
+            isProjectScopeVisible(
+              teamIdsByProject.get(project.id) ?? [],
+              workspaceByTeamId,
+              accessibleTeamIds,
+            ),
+        )
+        .map((project) => project.id),
+    );
+
+    const projectsById = new Map(projects.map((project) => [project.id, project]));
+    for (const dependency of dependencies) {
+      if (
+        !visibleProjectIds.has(dependency.blockingProjectId) ||
+        !visibleProjectIds.has(dependency.blockedProjectId) ||
+        !workspaceIdByProject.get(dependency.blockingProjectId) ||
+        workspaceIdByProject.get(dependency.blockingProjectId) !==
+          workspaceIdByProject.get(dependency.blockedProjectId)
+      ) {
+        continue;
+      }
+      const blockedBy = result.get(dependency.blockedProjectId);
+      if (blockedBy && !blockedBy.blockedByIds.includes(dependency.blockingProjectId)) {
+        blockedBy.blockedByIds.push(dependency.blockingProjectId);
+      }
+      const blocking = result.get(dependency.blockingProjectId);
+      if (blocking && !blocking.blockingIds.includes(dependency.blockedProjectId)) {
+        blocking.blockingIds.push(dependency.blockedProjectId);
+      }
+
+      const blockingProject = projectsById.get(dependency.blockingProjectId);
+      const blockedProject = projectsById.get(dependency.blockedProjectId);
+      const blockingEnd = blockingProject?.targetDate?.getTime();
+      const blockedStart = blockedProject?.startDate?.getTime();
+      const violated =
+        blockingEnd !== undefined && blockedStart !== undefined
+          ? blockingEnd > blockedStart
+          : null;
+      if (violated === true) {
+        blockedBy?.violatedBlockedByIds.push(dependency.blockingProjectId);
+        blocking?.violatedBlockingIds.push(dependency.blockedProjectId);
+      } else if (violated === null) {
+        blockedBy?.unverifiedBlockedByIds.push(dependency.blockingProjectId);
+        blocking?.unverifiedBlockingIds.push(dependency.blockedProjectId);
+      }
+    }
+    return result;
   }
 
   async findAll(
@@ -556,6 +761,11 @@ export class ProjectsService {
       projectId: { $in: projectIds },
       teamId: { $in: visibleTeamIds },
     });
+    const projectMilestones = await this.em.find(
+      ProjectMilestone,
+      { projectId: { $in: projectIds } },
+      { orderBy: { orderIndex: 'ASC' } },
+    );
     const subscriptions = await this.em.find(ProjectSubscription, {
       projectId: { $in: projectIds },
       memberId,
@@ -570,6 +780,11 @@ export class ProjectsService {
     const customStatusesById = new Map(
       customStatuses.map((status) => [status.id, status]),
     );
+    const dependencyIdsByProject = await this.findProjectDependencyIds(
+      projectIds,
+      memberId,
+      visibleProjectIds,
+    );
 
     const membersMap = new Map(members.map((m) => [m.id, toSafeMember(m)]));
     const labelsMap = new Map(labels.map((l) => [l.id, l]));
@@ -580,21 +795,35 @@ export class ProjectsService {
       bucket.push(issue);
       issuesByProject.set(issue.projectId, bucket);
     }
+    const milestonesByProject = new Map<string, ProjectMilestone[]>();
+    for (const milestone of projectMilestones) {
+      const bucket = milestonesByProject.get(milestone.projectId) ?? [];
+      bucket.push(milestone);
+      milestonesByProject.set(milestone.projectId, bucket);
+    }
 
-    return visibleProjects.map((p) =>
-      this.transformProject(
-        p,
-        membersMap,
-        labelsMap,
-        projectLabels,
-        projectMembers,
-        issuesByProject.get(p.id) ?? [],
-        projectTeamIdsByProject.get(p.id) ?? [],
-        subscribedProjectIds.has(p.id),
-        workspaceByTeamId.get(p.teamId),
-        customStatusesById,
-      ),
-    );
+    return visibleProjects.map((p) => {
+      const projectIssues = issuesByProject.get(p.id) ?? [];
+      return {
+        ...this.transformProject(
+          p,
+          membersMap,
+          labelsMap,
+          projectLabels,
+          projectMembers,
+          projectIssues,
+          projectTeamIdsByProject.get(p.id) ?? [],
+          subscribedProjectIds.has(p.id),
+          workspaceByTeamId.get(p.teamId),
+          customStatusesById,
+          dependencyIdsByProject.get(p.id),
+        ),
+        milestones: this.transformProjectMilestones(
+          milestonesByProject.get(p.id) ?? [],
+          projectIssues,
+        ),
+      };
+    });
   }
 
   async findOne(id: string, memberId?: string) {
@@ -656,6 +885,7 @@ export class ProjectsService {
       projectId: id,
       memberId: memberId ?? '',
     });
+    const dependencyIds = await this.findProjectDependencyIds([id], memberId ?? '');
 
     return this.transformProject(
       project,
@@ -668,7 +898,82 @@ export class ProjectsService {
       Boolean(subscription),
       team.workspaceId,
       new Map(customStatuses.map((status) => [status.id, status])),
+      dependencyIds.get(id),
     );
+  }
+
+  async createDependency(
+    projectId: string,
+    dto: CreateProjectDependencyDto,
+    memberId: string,
+  ) {
+    if (projectId === dto.projectId) {
+      throw new BadRequestException('A project cannot depend on itself');
+    }
+    const project = await this.em.findOne(Project, { id: projectId });
+    const relatedProject = await this.em.findOne(Project, { id: dto.projectId });
+    if (!project || !relatedProject) {
+      throw new NotFoundException('Project not found');
+    }
+    const currentProjectTeamIds = await this.assertProjectAccess(memberId, project);
+    const relatedTeamIds = await this.assertProjectAccess(memberId, relatedProject);
+    const projectTeamIds = [...new Set([...currentProjectTeamIds, ...relatedTeamIds])];
+    const teams = await this.em.find(Team, {
+      id: { $in: projectTeamIds },
+    });
+    const workspaceIds = new Set(teams.map((team) => team.workspaceId).filter(Boolean));
+    if (
+      teams.length !== projectTeamIds.length ||
+      teams.some((team) => !team.workspaceId) ||
+      workspaceIds.size !== 1
+    ) {
+      throw new BadRequestException(
+        'Project dependencies can only connect projects in the same workspace',
+      );
+    }
+
+    const blockingProjectId = dto.relation === 'blocked-by' ? dto.projectId : projectId;
+    const blockedProjectId = dto.relation === 'blocked-by' ? projectId : dto.projectId;
+    const existing = await this.em.findOne(ProjectDependency, {
+      blockingProjectId,
+      blockedProjectId,
+    });
+    if (!existing) {
+      this.em.persist(new ProjectDependency({ blockingProjectId, blockedProjectId }));
+      await this.em.flush();
+    }
+    return this.findOne(projectId, memberId);
+  }
+
+  async deleteDependency(
+    projectId: string,
+    relation: 'blocked-by' | 'blocking',
+    relatedProjectId: string,
+    memberId: string,
+  ) {
+    if (relation !== 'blocked-by' && relation !== 'blocking') {
+      throw new BadRequestException('Unknown project dependency relation');
+    }
+    const blockingProjectId = relation === 'blocked-by' ? relatedProjectId : projectId;
+    const blockedProjectId = relation === 'blocked-by' ? projectId : relatedProjectId;
+    const otherProjectId = relatedProjectId;
+    const [project, otherProject] = await Promise.all([
+      this.em.findOne(Project, { id: projectId }),
+      this.em.findOne(Project, { id: otherProjectId }),
+    ]);
+    if (!project || !otherProject) {
+      throw new NotFoundException('Project dependency not found');
+    }
+    await this.assertProjectAccess(memberId, project);
+    await this.assertProjectAccess(memberId, otherProject);
+    const dependency = await this.em.findOne(ProjectDependency, {
+      blockingProjectId,
+      blockedProjectId,
+    });
+    if (!dependency) throw new NotFoundException('Project dependency not found');
+    this.em.remove(dependency);
+    await this.em.flush();
+    return this.findOne(projectId, memberId);
   }
 
   async getSubscription(projectId: string, memberId: string) {
@@ -719,6 +1024,16 @@ export class ProjectsService {
       { projectId: id },
       { orderBy: { orderIndex: 'ASC' } },
     );
+    const milestoneIssues = milestones.length
+      ? await this.em.find(
+          Issue,
+          {
+            projectId: id,
+            milestone: { $in: milestones.map((milestone) => milestone.name) },
+          },
+          { fields: ['milestone', 'statusCategory'] },
+        )
+      : [];
     const updates = await this.em.find(
       ProjectUpdate,
       { projectId: id },
@@ -758,12 +1073,7 @@ export class ProjectsService {
       summary: baseProject.summary ?? '',
       description: baseProject.description || [],
       resources: baseProject.resources || [],
-      milestones: milestones.map((m) => ({
-        id: m.id,
-        name: m.name,
-        targetDate: m.targetDate ? m.targetDate.toISOString().split('T')[0] : undefined,
-        completed: m.completed,
-      })),
+      milestones: this.transformProjectMilestones(milestones, milestoneIssues),
       updates: enrichedUpdates,
       activity: activities.map((activity) => ({
         id: activity.id,
@@ -843,7 +1153,7 @@ export class ProjectsService {
           new ProjectMember({ projectId: id, memberId: projectMemberId }),
       ),
     );
-    this.recordActivity(id, memberId, 'created', { name: dto.name });
+    await this.recordActivity(id, memberId, 'created', { name: dto.name });
 
     if (dto.labelIds !== undefined) {
       const labelIds = await this.validateLabelIds(dto.labelIds, dto.teamId);
@@ -928,14 +1238,14 @@ export class ProjectsService {
 
     if (dto.teamIds !== undefined || dto.teamId !== undefined) {
       await this.replaceProjectTeams(id, nextProjectTeamIds);
-      this.recordActivity(id, memberId, 'teams_changed', {
+      await this.recordActivity(id, memberId, 'teams_changed', {
         teamIds: nextProjectTeamIds,
       });
     }
 
     if (dto.memberIds !== undefined) {
       await this.replaceMembers(id, dto.memberIds, memberId, false);
-      this.recordActivity(id, memberId, 'members_changed', {
+      await this.recordActivity(id, memberId, 'members_changed', {
         count: dto.memberIds.length,
       });
     }
@@ -954,7 +1264,7 @@ export class ProjectsService {
 
     const changedFields = Object.keys(dto);
     if (changedFields.length > 0) {
-      this.recordActivity(id, memberId, 'updated', { fields: changedFields });
+      await this.recordActivity(id, memberId, 'updated', { fields: changedFields });
     }
 
     await this.em.flush();
@@ -965,8 +1275,13 @@ export class ProjectsService {
     const project = await this.em.findOne(Project, { id });
     if (project) {
       await this.assertProjectAccess(memberId, project);
-      this.recordActivity(id, memberId, 'deleted');
+      await this.recordActivity(id, memberId, 'deleted');
       project.deletedAt = new Date();
+      this.em.remove(
+        await this.em.find(ProjectDependency, {
+          $or: [{ blockingProjectId: id }, { blockedProjectId: id }],
+        }),
+      );
       await this.em.flush();
     }
     return { success: true };
@@ -1023,7 +1338,9 @@ export class ProjectsService {
     project.healthUpdatedAt = new Date();
 
     this.em.persist([update, project]);
-    this.recordActivity(projectId, memberId, 'health_update', { health: dto.health });
+    await this.recordActivity(projectId, memberId, 'health_update', {
+      health: dto.health,
+    });
     await this.em.flush();
     return this.findDetail(projectId, memberId);
   }
@@ -1078,7 +1395,7 @@ export class ProjectsService {
       project.healthId = update.health;
       project.healthUpdatedAt = new Date();
     }
-    this.recordActivity(projectId, memberId, 'health_update_edited', { updateId });
+    await this.recordActivity(projectId, memberId, 'health_update_edited', { updateId });
     await this.em.flush();
     return this.findDetail(projectId, memberId);
   }
@@ -1087,7 +1404,7 @@ export class ProjectsService {
     const { project, update } = await this.assertOwnUpdate(projectId, updateId, memberId);
     this.em.remove(update);
     await this.syncHealthFromLatestUpdate(project, update.id);
-    this.recordActivity(projectId, memberId, 'health_update_deleted', { updateId });
+    await this.recordActivity(projectId, memberId, 'health_update_deleted', { updateId });
     await this.em.flush();
     return this.findDetail(projectId, memberId);
   }
@@ -1097,15 +1414,165 @@ export class ProjectsService {
     if (!project) throw new NotFoundException(`Project ${projectId} not found`);
     await this.assertProjectAccess(memberId, project);
 
+    const name = dto.name.trim();
+    if (!name) throw new BadRequestException('Milestone name cannot be empty');
+    const projectMilestones = await this.em.find(ProjectMilestone, { projectId });
+    if (projectMilestones.some((milestone) => milestone.name === name)) {
+      throw new BadRequestException(
+        'A milestone with this name already exists in the project',
+      );
+    }
+
     const milestone = new ProjectMilestone({
       projectId,
-      name: dto.name,
-      targetDate: dto.targetDate ? new Date(dto.targetDate) : undefined,
+      name,
+      description: dto.description?.trim() || undefined,
+      targetDate: parseMilestoneTargetDate(dto.targetDate),
       completed: false,
+      orderIndex:
+        projectMilestones.reduce(
+          (highest, item) => Math.max(highest, item.orderIndex),
+          -1,
+        ) + 1,
     });
 
     this.em.persist(milestone);
-    this.recordActivity(projectId, memberId, 'milestone_added', { name: dto.name });
+    await this.recordActivity(projectId, memberId, 'milestone_added', { name });
+    await this.em.flush();
+    return this.findDetail(projectId, memberId);
+  }
+
+  async updateMilestone(
+    projectId: string,
+    milestoneId: string,
+    dto: UpdateMilestoneDto,
+    memberId: string,
+  ) {
+    const project = await this.em.findOne(Project, { id: projectId });
+    if (!project) throw new NotFoundException(`Project ${projectId} not found`);
+    await this.assertProjectAccess(memberId, project);
+
+    const milestone = await this.em.findOne(ProjectMilestone, {
+      id: milestoneId,
+      projectId,
+    });
+    if (!milestone) throw new NotFoundException(`Milestone ${milestoneId} not found`);
+    if (
+      dto.name === undefined &&
+      dto.targetDate === undefined &&
+      dto.description === undefined
+    ) {
+      throw new BadRequestException('At least one milestone property is required');
+    }
+
+    const nextName = dto.name?.trim() ?? milestone.name;
+    if (!nextName) throw new BadRequestException('Milestone name cannot be empty');
+    if (nextName !== milestone.name) {
+      const duplicate = await this.em.findOne(ProjectMilestone, {
+        projectId,
+        name: nextName,
+      });
+      if (duplicate && duplicate.id !== milestoneId) {
+        throw new BadRequestException(
+          'A milestone with this name already exists in the project',
+        );
+      }
+
+      const linkedIssues = await this.em.find(Issue, {
+        projectId,
+        milestone: milestone.name,
+      });
+      for (const issue of linkedIssues) {
+        issue.milestone = nextName;
+        this.em.persist(
+          new IssueActivity({
+            issueIdentifier: issue.identifier,
+            actorId: memberId,
+            event: 'milestone',
+            text: `changed milestone from ${milestone.name} to ${nextName}`,
+          }),
+        );
+      }
+      milestone.name = nextName;
+    }
+    if (dto.targetDate !== undefined) {
+      milestone.targetDate = parseMilestoneTargetDate(dto.targetDate);
+    }
+    if (dto.description !== undefined) {
+      milestone.description = dto.description?.trim() || undefined;
+    }
+
+    await this.recordActivity(projectId, memberId, 'milestone_updated', {
+      name: nextName,
+    });
+    await this.em.flush();
+    return this.findDetail(projectId, memberId);
+  }
+
+  async deleteMilestone(projectId: string, milestoneId: string, memberId: string) {
+    const project = await this.em.findOne(Project, { id: projectId });
+    if (!project) throw new NotFoundException(`Project ${projectId} not found`);
+    await this.assertProjectAccess(memberId, project);
+
+    const milestone = await this.em.findOne(ProjectMilestone, {
+      id: milestoneId,
+      projectId,
+    });
+    if (!milestone) throw new NotFoundException(`Milestone ${milestoneId} not found`);
+
+    const linkedIssues = await this.em.find(Issue, {
+      projectId,
+      milestone: milestone.name,
+    });
+    for (const issue of linkedIssues) {
+      issue.milestone = undefined;
+      this.em.persist(
+        new IssueActivity({
+          issueIdentifier: issue.identifier,
+          actorId: memberId,
+          event: 'milestone',
+          text: `removed milestone ${milestone.name}`,
+        }),
+      );
+    }
+
+    this.em.remove(milestone);
+    await this.recordActivity(projectId, memberId, 'milestone_deleted', {
+      name: milestone.name,
+    });
+    await this.em.flush();
+    return this.findDetail(projectId, memberId);
+  }
+
+  async reorderMilestones(
+    projectId: string,
+    dto: ReorderMilestonesDto,
+    memberId: string,
+  ) {
+    const project = await this.em.findOne(Project, { id: projectId });
+    if (!project) throw new NotFoundException(`Project ${projectId} not found`);
+    await this.assertProjectAccess(memberId, project);
+
+    const milestones = await this.em.find(ProjectMilestone, { projectId });
+    const milestoneById = new Map(
+      milestones.map((milestone) => [milestone.id, milestone]),
+    );
+    if (
+      dto.milestoneIds.length !== milestones.length ||
+      dto.milestoneIds.some((milestoneId) => !milestoneById.has(milestoneId))
+    ) {
+      throw new BadRequestException(
+        'Reorder must include every milestone in this project once',
+      );
+    }
+
+    dto.milestoneIds.forEach((milestoneId, orderIndex) => {
+      const milestone = milestoneById.get(milestoneId);
+      if (milestone) milestone.orderIndex = orderIndex;
+    });
+    await this.recordActivity(projectId, memberId, 'milestones_reordered', {
+      milestoneIds: dto.milestoneIds,
+    });
     await this.em.flush();
     return this.findDetail(projectId, memberId);
   }
@@ -1122,7 +1589,8 @@ export class ProjectsService {
     if (!milestone) throw new NotFoundException(`Milestone ${milestoneId} not found`);
 
     milestone.completed = !milestone.completed;
-    this.recordActivity(projectId, memberId, 'milestone_toggled', {
+    milestone.completedAt = milestone.completed ? new Date() : null;
+    await this.recordActivity(projectId, memberId, 'milestone_toggled', {
       completed: milestone.completed,
     });
     await this.em.flush();

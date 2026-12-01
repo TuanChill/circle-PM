@@ -5,8 +5,15 @@ import { CycleSettings } from './cycle/cycle-settings.entity';
 import { Cycle } from './cycle/cycle.entity';
 import { DocumentFolder, TeamDocument } from './document/document.entity';
 import { InitiativeActivity } from './initiative/initiative-activity.entity';
+import { InitiativeHierarchy } from './initiative/initiative-hierarchy.entity';
 import { InitiativeUpdate } from './initiative/initiative-update.entity';
 import { Initiative } from './initiative/initiative.entity';
+import {
+  IntegrationDelivery,
+  IntegrationEvent,
+  IntegrationLinkCode,
+  IntegrationSubscription,
+} from './integration';
 import { IssueActivity } from './issue/issue-activity.entity';
 import { IssueAssignmentOutbox } from './issue/issue-assignment-outbox.entity';
 import { IssueComment } from './issue/issue-comment.entity';
@@ -21,6 +28,7 @@ import { Member } from './member/member.entity';
 import { NotificationPreference } from './notification/notification-preference.entity';
 import { Notification } from './notification/notification.entity';
 import { ProjectActivity } from './project/project-activity.entity';
+import { ProjectDependency } from './project/project-dependency.entity';
 import { ProjectMember } from './project/project-member.entity';
 import { ProjectMilestone } from './project/project-milestone.entity';
 import { ProjectStatus } from './project/project-status.entity';
@@ -52,6 +60,7 @@ export * from './document';
 export * from './notification';
 export * from './view';
 export * from './review';
+export * from './integration';
 
 export const ALL_ENTITIES = [
   Workspace,
@@ -59,6 +68,10 @@ export const ALL_ENTITIES = [
   WorkspaceLarkMember,
   WorkspaceMember,
   WorkspaceInvitation,
+  IntegrationSubscription,
+  IntegrationEvent,
+  IntegrationDelivery,
+  IntegrationLinkCode,
   Member,
   Team,
   TeamMember,
@@ -71,6 +84,7 @@ export const ALL_ENTITIES = [
   ProjectMilestone,
   ProjectMember,
   ProjectActivity,
+  ProjectDependency,
   ProjectTemplate,
   ProjectTeam,
   ProjectUpdate,
@@ -90,6 +104,7 @@ export const ALL_ENTITIES = [
   IssueRelation,
   PrLink,
   Initiative,
+  InitiativeHierarchy,
   InitiativeActivity,
   InitiativeUpdate,
   DocumentFolder,

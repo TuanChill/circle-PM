@@ -1,0 +1,412 @@
+// oxlint-disable-next-line import/no-unassigned-import -- MikroORM's legacy decorators require reflect metadata.
+import { Public } from '@app/common';
+import { EntityManager, MikroORM, RequestContext } from '@mikro-orm/core';
+import { PostgreSqlDriver } from '@mikro-orm/postgresql';
+import { Body, Controller, Get, Inject, Module, Post } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { APP_GUARD, NestFactory, Reflector } from '@nestjs/core';
+import { JwtModule, JwtService } from '@nestjs/jwt';
+import { PassportModule } from '@nestjs/passport';
+import { randomUUID } from 'node:crypto';
+// oxlint-disable-next-line import/no-unassigned-import -- MikroORM's legacy decorators require reflect metadata.
+import 'reflect-metadata';
+import { IssuesController } from './issues.controller';
+import { IssuesService } from './issues.service';
+import {
+  IntegrationSubscription,
+  Issue,
+  IssueStatus,
+  Member,
+  Project,
+  Team,
+  TeamMember,
+  Workspace,
+  WorkspaceMember,
+} from '../../data-access';
+import { ALL_ENTITIES } from '../../data-access/all.entity';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { JwtStrategy } from '../auth/strategies/jwt.strategy';
+import { CyclesController } from '../cycles/cycles.controller';
+import { CyclesService } from '../cycles/cycles.service';
+import { SesMailerService } from '../email/ses-mailer.service';
+import { DEFAULT_INTEGRATION_EVENT_FILTER } from '../integrations/integration-event-catalog';
+import { IntegrationLinkCodeService } from '../integrations/integration-link-code.service';
+import { ProjectTelegramIntegrationController } from '../integrations/project-telegram-integration.controller';
+import { ProjectTelegramIntegrationService } from '../integrations/project-telegram-integration.service';
+import { IssueStatusesController } from '../issue-statuses/issue-statuses.controller';
+import { IssueStatusesService } from '../issue-statuses/issue-statuses.service';
+import { MembersController } from '../members/members.controller';
+import { MembersService } from '../members/members.service';
+import { PresenceService } from '../presence/presence.service';
+import { WorkspacesController } from '../workspaces/workspaces.controller';
+import { WorkspacesService } from '../workspaces/workspaces.service';
+
+const TEST_JWT_SECRET = 'circle-local-issue-browser-test-secret';
+const TEST_USER = {
+  id: 'member-owner',
+  email: 'owner@example.test',
+  name: 'Workspace Owner',
+  role: 'Member' as const,
+};
+const DEFAULT_PORT = 3305;
+
+let testOrm: MikroORM<PostgreSqlDriver> | undefined;
+
+@Controller('__e2e')
+class IssueBulkE2ESessionController {
+  constructor(private readonly jwtService: JwtService) {}
+
+  @Public()
+  @Get('health')
+  health() {
+    return { ready: true };
+  }
+
+  @Public()
+  @Get('session')
+  async session() {
+    const token = await this.jwtService.signAsync({
+      sub: TEST_USER.id,
+      email: TEST_USER.email,
+      name: TEST_USER.name,
+      role: TEST_USER.role,
+    });
+    return { token, user: TEST_USER };
+  }
+}
+
+/** Plays the Telegram bot: consumes a link code as if `/link CODE` was sent in a group. */
+@Controller('__e2e/telegram')
+class TelegramBotE2EController {
+  constructor(private readonly linkCodes: IntegrationLinkCodeService) {}
+
+  @Public()
+  @Post('link')
+  link(@Body() body: { code: string; destinationId: string; destinationName?: string }) {
+    return this.linkCodes.consume({ channel: 'telegram', ...body });
+  }
+}
+
+// tsx does not emit Nest's constructor type metadata; bind controller tokens explicitly.
+Inject(IntegrationLinkCodeService)(TelegramBotE2EController, undefined, 0);
+Inject(JwtService)(IssueBulkE2ESessionController, undefined, 0);
+Inject(IssuesService)(IssuesController, undefined, 0);
+Inject(IssueStatusesService)(IssueStatusesController, undefined, 0);
+Inject(CyclesService)(CyclesController, undefined, 0);
+Inject(WorkspacesService)(WorkspacesController, undefined, 0);
+Inject(MembersService)(MembersController, undefined, 0);
+Inject(ProjectTelegramIntegrationService)(
+  ProjectTelegramIntegrationController,
+  undefined,
+  0,
+);
+
+@Module({
+  imports: [
+    PassportModule.register({ defaultStrategy: 'jwt' }),
+    JwtModule.register({ secret: TEST_JWT_SECRET }),
+  ],
+  controllers: [
+    IssueBulkE2ESessionController,
+    IssuesController,
+    IssueStatusesController,
+    CyclesController,
+    WorkspacesController,
+    MembersController,
+    ProjectTelegramIntegrationController,
+    TelegramBotE2EController,
+  ],
+  providers: [
+    {
+      provide: EntityManager,
+      useFactory: () => {
+        if (!testOrm) throw new Error('E2E database is not initialized');
+        return testOrm.em;
+      },
+    },
+    {
+      provide: WorkspacesService,
+      useFactory: (em: EntityManager) => new WorkspacesService(em),
+      inject: [EntityManager],
+    },
+    {
+      provide: SesMailerService,
+      useValue: {},
+    },
+    {
+      provide: PresenceService,
+      useValue: { getUsersPresence: async () => ({}) },
+    },
+    {
+      provide: MembersService,
+      useFactory: (
+        em: EntityManager,
+        mailer: SesMailerService,
+        workspaces: WorkspacesService,
+        presence: PresenceService,
+      ) => new MembersService(em, mailer, workspaces, presence),
+      inject: [EntityManager, SesMailerService, WorkspacesService, PresenceService],
+    },
+    {
+      provide: IssuesService,
+      useFactory: (em: EntityManager, workspaces: WorkspacesService) =>
+        new IssuesService(em, workspaces),
+      inject: [EntityManager, WorkspacesService],
+    },
+    {
+      provide: IssueStatusesService,
+      useFactory: (em: EntityManager, workspaces: WorkspacesService) =>
+        new IssueStatusesService(em, workspaces),
+      inject: [EntityManager, WorkspacesService],
+    },
+    {
+      provide: CyclesService,
+      useFactory: (em: EntityManager, workspaces: WorkspacesService) =>
+        new CyclesService(em, workspaces),
+      inject: [EntityManager, WorkspacesService],
+    },
+    {
+      provide: IntegrationLinkCodeService,
+      useFactory: (em: EntityManager) => new IntegrationLinkCodeService(em),
+      inject: [EntityManager],
+    },
+    {
+      provide: ProjectTelegramIntegrationService,
+      useFactory: (
+        em: EntityManager,
+        workspaces: WorkspacesService,
+        linkCodes: IntegrationLinkCodeService,
+      ) =>
+        new ProjectTelegramIntegrationService(em, workspaces, linkCodes, {
+          get: (key: string) =>
+            key === 'app.telegramBotUsername' ? 'CircleE2EBot' : undefined,
+        } as ConfigService),
+      inject: [EntityManager, WorkspacesService, IntegrationLinkCodeService],
+    },
+    {
+      provide: JwtStrategy,
+      useFactory: () =>
+        new JwtStrategy({
+          get: (key: string) => (key === 'JWT_SECRET' ? TEST_JWT_SECRET : undefined),
+        } as ConfigService),
+    },
+    {
+      provide: APP_GUARD,
+      useFactory: (reflector: Reflector) => new JwtAuthGuard(reflector),
+      inject: [Reflector],
+    },
+  ],
+})
+class IssueBulkE2ETestModule {}
+
+function getTestDatabaseConfig(databaseUrl: string) {
+  let connection: URL;
+  try {
+    connection = new URL(databaseUrl);
+  } catch {
+    throw new Error(
+      'ISSUE_PERSISTENCE_TEST_DATABASE_URL must be a valid local PostgreSQL URL',
+    );
+  }
+
+  const databaseName = decodeURIComponent(connection.pathname.slice(1));
+  const isLocalHost = new Set(['127.0.0.1', 'localhost', '::1']).has(connection.hostname);
+  if (
+    !['postgres:', 'postgresql:'].includes(connection.protocol) ||
+    !isLocalHost ||
+    databaseName !== 'circle_test' ||
+    decodeURIComponent(connection.username) !== 'circle_test'
+  ) {
+    throw new Error(
+      'Issue browser E2E only connects to the local circle_test database as circle_test',
+    );
+  }
+
+  return {
+    host: connection.hostname,
+    port: Number(connection.port || 5432),
+    dbName: databaseName,
+    user: decodeURIComponent(connection.username),
+    password: decodeURIComponent(connection.password),
+  };
+}
+
+async function seedTestDatabase() {
+  if (!testOrm) throw new Error('E2E database is not initialized');
+
+  const em = testOrm.em.fork();
+  em.persist([
+    new Member({
+      id: TEST_USER.id,
+      email: TEST_USER.email,
+      name: TEST_USER.name,
+      role: TEST_USER.role,
+    }),
+    new Member({
+      id: 'member-workspace-only',
+      email: 'workspace-only@example.test',
+      name: 'Workspace Only',
+      role: 'Member',
+    }),
+    new Workspace({
+      id: 'workspace-test',
+      name: 'Issue Browser E2E',
+      slug: 'issue-browser-e2e',
+      ownerId: TEST_USER.id,
+      inviteCode: 'issue-browser-e2e-invite',
+    }),
+    new WorkspaceMember({
+      id: 'workspace-member-owner',
+      workspaceId: 'workspace-test',
+      memberId: TEST_USER.id,
+      role: 'Owner',
+    }),
+    new WorkspaceMember({
+      id: 'workspace-member-assignee',
+      workspaceId: 'workspace-test',
+      memberId: 'member-workspace-only',
+      role: 'Member',
+    }),
+    new Team({
+      id: 'team-test',
+      name: 'Test Team',
+      icon: 'circle',
+      workspaceId: 'workspace-test',
+      estimateEnabled: true,
+      estimateScale: 'fibonacci',
+      estimateZero: true,
+    }),
+    new TeamMember({ teamId: 'team-test', memberId: TEST_USER.id }),
+    new Project({
+      id: 'project-test',
+      name: 'Browser Test Project',
+      teamId: 'team-test',
+      leadId: TEST_USER.id,
+    }),
+    new IntegrationSubscription({
+      workspaceId: 'workspace-test',
+      scopeType: 'project',
+      scopeId: 'project-test',
+      channel: 'telegram',
+      destinationId: '-1009990001',
+      destinationName: 'Release room',
+      eventFilter: [...DEFAULT_INTEGRATION_EVENT_FILTER],
+      createdBy: TEST_USER.id,
+    }),
+    new IssueStatus({
+      id: 'status-todo',
+      teamId: 'team-test',
+      name: 'Todo',
+      color: '#777777',
+      category: 'unstarted',
+    }),
+    ...[
+      { identifier: 'ENG-1', estimate: 3 },
+      { identifier: 'ENG-2', estimate: 5 },
+      { identifier: 'ENG-3', estimate: undefined },
+      { identifier: 'ENG-4', estimate: 0 },
+    ].map(
+      ({ identifier, estimate }, index) =>
+        new Issue({
+          id: `issue-${index + 1}`,
+          identifier,
+          title: `Browser test issue ${index + 1}`,
+          creatorId: TEST_USER.id,
+          teamId: 'team-test',
+          statusId: 'status-todo',
+          statusCategory: 'unstarted',
+          priorityId: 'no-priority',
+          estimate,
+        }),
+    ),
+  ]);
+  await em.flush();
+}
+
+async function start() {
+  if (process.env.CIRCLE_E2E_HARNESS !== '1' || process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'The issue browser E2E API can only run in an explicit non-production test',
+    );
+  }
+
+  const databaseUrl = process.env.ISSUE_PERSISTENCE_TEST_DATABASE_URL;
+  if (!databaseUrl) {
+    throw new Error(
+      'ISSUE_PERSISTENCE_TEST_DATABASE_URL must point to the local test database',
+    );
+  }
+
+  const port = Number(process.env.CIRCLE_E2E_API_PORT || DEFAULT_PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('CIRCLE_E2E_API_PORT must be a valid TCP port');
+  }
+
+  const schema = `issue_browser_e2e_${randomUUID().replaceAll('-', '')}`;
+  testOrm = await MikroORM.init<PostgreSqlDriver>({
+    driver: PostgreSqlDriver,
+    ...getTestDatabaseConfig(databaseUrl),
+    entities: ALL_ENTITIES,
+    schema,
+    allowGlobalContext: true,
+    debug: false,
+  });
+
+  let app: Awaited<ReturnType<typeof NestFactory.create>> | undefined;
+  try {
+    await testOrm.schema.create();
+    await seedTestDatabase();
+
+    app = await NestFactory.create(IssueBulkE2ETestModule, {
+      abortOnError: false,
+      logger: false,
+    });
+    app.setGlobalPrefix('circle/api');
+    app.enableCors({ origin: 'http://127.0.0.1:3001', credentials: true });
+    app.use((_request, _response, next) => {
+      if (!testOrm) throw new Error('E2E database was closed while handling a request');
+      RequestContext.create(testOrm.em, next);
+    });
+    await app.init();
+    await app.listen(port, '127.0.0.1');
+    process.stdout.write(`Issue browser E2E API listening on 127.0.0.1:${port}\n`);
+  } catch (error) {
+    await app?.close();
+    try {
+      await testOrm.schema.drop();
+      await testOrm.schema.dropNamespace(schema);
+    } finally {
+      await testOrm.close(true);
+      testOrm = undefined;
+    }
+    throw error;
+  }
+
+  let closing: Promise<void> | undefined;
+  const close = () => {
+    if (!closing) {
+      closing = (async () => {
+        await app?.close();
+        if (testOrm) {
+          try {
+            await testOrm.schema.drop();
+            await testOrm.schema.dropNamespace(schema);
+          } finally {
+            await testOrm.close(true);
+            testOrm = undefined;
+          }
+        }
+      })();
+    }
+    return closing;
+  };
+
+  process.once('SIGTERM', () => void close().then(() => process.exit(0)));
+  process.once('SIGINT', () => void close().then(() => process.exit(0)));
+}
+
+void start().catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : 'Unknown startup error';
+  process.stderr.write(`Issue browser E2E API failed to start: ${message}\n`);
+  process.exitCode = 1;
+});

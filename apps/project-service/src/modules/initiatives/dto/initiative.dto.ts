@@ -1,6 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import {
+  ArrayUnique,
+  IsArray,
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 
 export class CreateInitiativeDto {
   @ApiPropertyOptional({ example: 'circle-workspace' })
@@ -58,6 +65,16 @@ export class CreateInitiativeDto {
   @IsArray()
   @IsOptional()
   projectIds?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Parent initiative IDs for sub-initiative creation',
+  })
+  @IsArray()
+  @ArrayUnique()
+  @IsString({ each: true })
+  @IsOptional()
+  parentInitiativeIds?: string[];
 
   @ApiPropertyOptional({ type: [String] })
   @IsArray()
@@ -127,6 +144,14 @@ export class UpdateInitiativeDto {
   @IsArray()
   @IsOptional()
   resources?: any[];
+}
+
+export class ReplaceInitiativeParentsDto {
+  @ApiProperty({ type: [String], description: 'Complete set of parent initiative IDs' })
+  @IsArray()
+  @ArrayUnique()
+  @IsString({ each: true })
+  parentInitiativeIds: string[];
 }
 
 export class CreateInitiativeUpdateDto {

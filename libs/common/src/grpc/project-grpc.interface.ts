@@ -39,6 +39,79 @@ export interface IssueAssignmentNotificationResult {
   success: boolean;
 }
 
+export interface ClaimIntegrationDeliveriesRequest {
+  channel: string;
+  workerId: string;
+  limit: number;
+  leaseSeconds: number;
+}
+
+export interface IntegrationDeliveryItem {
+  eventType: string;
+  /** JSON-encoded integration event payload snapshot. */
+  payloadJson: string;
+  createdAt: string;
+}
+
+export interface IntegrationDeliveryBundle {
+  deliveryIds: string[];
+  subscriptionId: string;
+  destinationId: string;
+  correlationId?: string;
+  items: IntegrationDeliveryItem[];
+  attempts: number;
+}
+
+export interface ClaimIntegrationDeliveriesResponse {
+  bundles?: IntegrationDeliveryBundle[];
+}
+
+export interface AcknowledgeIntegrationDeliveryRequest {
+  deliveryIds: string[];
+  workerId: string;
+}
+
+export interface FailIntegrationDeliveryRequest {
+  deliveryIds: string[];
+  workerId: string;
+  errorCode: string;
+  retryable?: boolean;
+  retryAfterSeconds?: number;
+  disableSubscription?: boolean;
+  /** Not the destination's fault: retry without an attempt limit. */
+  keepRetrying?: boolean;
+}
+
+export interface IntegrationResult {
+  success?: boolean;
+  affected?: number;
+}
+
+export interface UpdateIntegrationDestinationRequest {
+  channel: string;
+  oldDestinationId: string;
+  newDestinationId: string;
+}
+
+export interface MarkIntegrationDestinationRemovedRequest {
+  channel: string;
+  destinationId: string;
+  errorCode: string;
+}
+
+export interface ConsumeIntegrationLinkCodeRequest {
+  channel: string;
+  code: string;
+  destinationId: string;
+  destinationName?: string;
+}
+
+export interface ConsumeIntegrationLinkCodeResponse {
+  success?: boolean;
+  scopeName?: string;
+  errorCode?: string;
+}
+
 export interface ProjectGrpcService {
   claimIssueAssignmentNotifications(
     request: ClaimIssueAssignmentNotificationsRequest,
@@ -49,4 +122,22 @@ export interface ProjectGrpcService {
   failIssueAssignmentNotification(
     request: FailIssueAssignmentNotificationRequest,
   ): Observable<IssueAssignmentNotificationResult>;
+  claimIntegrationDeliveries(
+    request: ClaimIntegrationDeliveriesRequest,
+  ): Observable<ClaimIntegrationDeliveriesResponse>;
+  acknowledgeIntegrationDelivery(
+    request: AcknowledgeIntegrationDeliveryRequest,
+  ): Observable<IntegrationResult>;
+  failIntegrationDelivery(
+    request: FailIntegrationDeliveryRequest,
+  ): Observable<IntegrationResult>;
+  updateIntegrationDestination(
+    request: UpdateIntegrationDestinationRequest,
+  ): Observable<IntegrationResult>;
+  markIntegrationDestinationRemoved(
+    request: MarkIntegrationDestinationRemovedRequest,
+  ): Observable<IntegrationResult>;
+  consumeIntegrationLinkCode(
+    request: ConsumeIntegrationLinkCodeRequest,
+  ): Observable<ConsumeIntegrationLinkCodeResponse>;
 }

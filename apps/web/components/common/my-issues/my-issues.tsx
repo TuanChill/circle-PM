@@ -17,6 +17,7 @@ import { scopeMyIssues, useMyIssuesTab } from './use-my-issues';
 
 import { useIssues } from '@/hooks/queries/use-issues-query';
 import QueryErrorState from '@/components/common/query-error-state';
+import { serializeIssueFilters } from '@/lib/issue-filter-query';
 
 /**
  * "My issues" body — the exact same machinery as the team issue views
@@ -28,7 +29,14 @@ export default function MyIssues() {
    const { isSearchOpen, searchQuery } = useSearchStore();
    const { viewType } = useViewStore();
    const { filters } = useFilterStore();
-   const { data: serverIssues = [], isError, error, refetch } = useIssues();
+   const {
+      data: serverIssues = [],
+      isError,
+      error,
+      refetch,
+   } = useIssues({
+      advancedFilters: serializeIssueFilters(filters),
+   });
    const currentUserId = useAuthStore((state) => state.user?.id ?? null);
    const { openPanel } = useRightPanelStore();
 

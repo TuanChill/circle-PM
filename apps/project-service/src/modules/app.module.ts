@@ -19,6 +19,7 @@ import { CyclesModule } from './cycles/cycles.module';
 import { DocumentsModule } from './documents/documents.module';
 import { InboxModule } from './inbox/inbox.module';
 import { InitiativesModule } from './initiatives/initiatives.module';
+import { IntegrationsModule } from './integrations/integrations.module';
 import { IssueStatusesModule } from './issue-statuses/issue-statuses.module';
 import { IssueTemplatesModule } from './issue-templates/issue-templates.module';
 import { IssuesModule } from './issues/issues.module';
@@ -80,6 +81,7 @@ import { appConfiguration, dbConfiguration } from '../config';
     TeamsModule,
     LabelsModule,
     LarkIntegrationModule,
+    IntegrationsModule,
     ProjectsModule,
     ProjectStatusesModule,
     ProjectTemplatesModule,

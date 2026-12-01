@@ -10,7 +10,7 @@ import {
    updateIssue as apiUpdateIssue,
    UpdateIssuePayload,
 } from '@/lib/api/issues';
-import { issueKeys } from '@/hooks/queries/keys';
+import { issueKeys, projectKeys } from '@/hooks/queries/keys';
 import { getQueryClient } from '@/providers/query-provider';
 import { groupIssuesByStatus } from '@/lib/issue-grouping';
 import { create } from 'zustand';
@@ -160,6 +160,7 @@ export const useIssuesStore = create<IssuesState>((set, get) => ({
          getQueryClient().invalidateQueries({ queryKey: issueKeys.facets() });
          getQueryClient().invalidateQueries({ queryKey: issueKeys.detail(updated.identifier) });
          getQueryClient().invalidateQueries({ queryKey: issueKeys.activity(updated.identifier) });
+         getQueryClient().invalidateQueries({ queryKey: projectKeys.all });
       } catch (err) {
          console.error(`Failed to update issue ${identifier} on API:`, err);
          set({
@@ -190,6 +191,7 @@ export const useIssuesStore = create<IssuesState>((set, get) => ({
          await apiDeleteIssue(identifier);
          getQueryClient().invalidateQueries({ queryKey: issueKeys.lists() });
          getQueryClient().invalidateQueries({ queryKey: issueKeys.facets() });
+         getQueryClient().invalidateQueries({ queryKey: projectKeys.all });
          getQueryClient().removeQueries({ queryKey: issueKeys.detail(identifier) });
       } catch (err) {
          console.error(`Failed to delete issue ${identifier} on API:`, err);
