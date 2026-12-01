@@ -256,6 +256,7 @@ export class IssuesService {
     recipientIds: Iterable<string>,
     type: Notification['type'],
     content: string,
+    commentId?: string,
   ): Promise<void> {
     const seen = new Set<string>();
     const recipients = [...recipientIds].filter((userId) => {
@@ -279,6 +280,7 @@ export class IssuesService {
           actorId,
           type,
           content,
+          commentId: commentId ?? null,
           read: false,
         }),
       );
@@ -1777,6 +1779,7 @@ export class IssuesService {
     if (attachmentIds.length > 0 && !team?.workspaceId) {
       throw new BadRequestException('Comment attachments are unavailable for this issue');
     }
+    const commentId = v7();
     await this.em.transactional(async (transactionalEm) => {
       const attachments = attachmentIds.length
         ? await transactionalEm.find(
@@ -1802,6 +1805,7 @@ export class IssuesService {
       }
 
       const comment = new IssueComment({
+        id: commentId,
         issueIdentifier: issue.identifier,
         actorId,
         text: textContent,
@@ -1842,6 +1846,7 @@ export class IssuesService {
       commentRecipients.filter((id) => !mentionedIds.has(id)),
       'comment',
       `${actorName} commented on "${issue.title}"`,
+      commentId,
     );
     await this.notifyMany(
       issue.identifier,
@@ -1849,6 +1854,7 @@ export class IssuesService {
       mentionedIds,
       'mention',
       `${actorName} mentioned you in a comment`,
+      commentId,
     );
 
     await this.em.flush();
