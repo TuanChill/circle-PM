@@ -1,5 +1,10 @@
 import { SendEmailCommand, SESClient } from '@aws-sdk/client-ses';
 import { Injectable, Logger } from '@nestjs/common';
+import {
+  MentionEmailItem,
+  renderMentionDigestEmail,
+  renderMentionEmail,
+} from './mention-email-templates';
 import { buildInvitationUrl } from '../workspaces/invitation-url';
 
 export interface SendInviteEmailOptions {
@@ -34,7 +39,7 @@ export class SesMailerService {
     this.configurationError =
       accessKeyId && secretAccessKey
         ? null
-        : 'SES credentials are not configured; invitation email was not sent';
+        : 'SES credentials are not configured; email was not sent';
 
     if (accessKeyId && secretAccessKey) {
       try {
@@ -102,6 +107,44 @@ export class SesMailerService {
 </html>
     `;
 
+    return this.sendHtmlEmail(
+      options.to,
+      `Join ${org} on Circle`,
+      htmlContent,
+      'Invitation',
+    );
+  }
+
+  /** True when SES credentials exist, so callers can skip work that would only fail. */
+  isConfigured(): boolean {
+    return this.sesClient !== null;
+  }
+
+  async sendMentionEmail(
+    to: string,
+    recipientName: string,
+    item: MentionEmailItem,
+  ): Promise<boolean> {
+    const { subject, html } = renderMentionEmail(recipientName, item);
+    return this.sendHtmlEmail(to, subject, html, 'Mention');
+  }
+
+  async sendMentionDigestEmail(
+    to: string,
+    recipientName: string,
+    items: MentionEmailItem[],
+  ): Promise<boolean> {
+    if (items.length === 0) return false;
+    const { subject, html } = renderMentionDigestEmail(recipientName, items);
+    return this.sendHtmlEmail(to, subject, html, 'Mention digest');
+  }
+
+  private async sendHtmlEmail(
+    to: string,
+    subject: string,
+    html: string,
+    label: string,
+  ): Promise<boolean> {
     if (!this.sesClient) {
       this.logger.warn(this.configurationError ?? 'SES client is unavailable');
       return false;
@@ -111,16 +154,16 @@ export class SesMailerService {
       const command = new SendEmailCommand({
         Source: `Circle <${this.senderEmail}>`,
         Destination: {
-          ToAddresses: [options.to],
+          ToAddresses: [to],
         },
         Message: {
           Subject: {
-            Data: `Join ${org} on Circle`,
+            Data: subject,
             Charset: 'UTF-8',
           },
           Body: {
             Html: {
-              Data: htmlContent,
+              Data: html,
               Charset: 'UTF-8',
             },
           },
@@ -129,12 +172,12 @@ export class SesMailerService {
 
       const response = await this.sesClient.send(command);
       this.logger.log(
-        `Invitation email successfully sent to ${options.to}. MessageId: ${response.MessageId}`,
+        `${label} email successfully sent to ${to}. MessageId: ${response.MessageId}`,
       );
       return true;
     } catch (error: any) {
       this.logger.error(
-        `Failed to send SES email to ${options.to}: ${error.message}`,
+        `Failed to send SES email to ${to}: ${error.message}`,
         error.stack,
       );
       return false;
