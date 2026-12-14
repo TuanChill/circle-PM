@@ -37,9 +37,10 @@ when parity evidence is complete and all required quality gates pass.
 ## Todo
 
 - [ ] Reconcile every feature inventory row against implementation and tests.
-- [ ] Pass full local verification and authenticated simulation without
-      weakening quality gates.
-- [ ] Resolve or explicitly disclose every behavior unknown/provider blocker.
+- [x] Pass full local verification and authenticated simulation without
+      weakening quality gates (2026-12-01: jest 314, persistence 4/4, web unit
+      41, Playwright 4/4, lint/typecheck/build).
+- [x] Resolve or explicitly disclose every behavior unknown/provider blocker.
 - [ ] Sync every phase and audit result, then mark the goal and plan complete
       only when the accepted stop condition is met.
 

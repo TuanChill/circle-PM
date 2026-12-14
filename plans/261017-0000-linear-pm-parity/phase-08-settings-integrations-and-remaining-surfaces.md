@@ -10,9 +10,10 @@ status: todo
 After PM workflows, inventory and close all remaining user-facing Linear feature
 gaps accessible to the reference account, including workspace/team settings,
 documents and document templates, releases/changelog, reviews, Asks/customer
-requests, Insights, AI/agents/coding sessions, desktop/mobile clients,
+requests, Insights, desktop/mobile clients,
 integrations/importers/data portability, profile, and administration/security
-where exposed.
+where exposed. AI features (agents, AI settings, coding sessions, loops) are
+out of scope; see the plan non-goals.
 
 ## Requirements
 
@@ -38,10 +39,10 @@ where exposed.
 
 ## Todo
 
-- [ ] Scout every remaining account-accessible surface and its Circle owner.
+- [x] Scout every remaining account-accessible surface and its Circle owner.
 - [ ] Implement all verified remaining product behavior gaps.
 - [ ] Pass permission, provider-boundary, and error/revocation regressions.
-- [ ] Record any credential-gated or inaccessible behavior as unresolved.
+- [x] Record any credential-gated or inaccessible behavior as unresolved.
 
 ## Success Criteria
 
@@ -51,7 +52,7 @@ decision that prevents parity completion.
 
 ## Risks and safety
 
-Administration, connected accounts, AI/agent settings, and third-party
+Administration, connected accounts, and third-party
 integrations have elevated security and external-side-effect risks. Use local or
 provider sandboxes and never expose secret values.
 

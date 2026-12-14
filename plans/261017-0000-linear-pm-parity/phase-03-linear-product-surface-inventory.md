@@ -1,6 +1,6 @@
 ---
 title: 'Phase 3: Linear product-surface inventory'
-status: in-progress
+status: complete
 ---
 
 # Phase 3: Linear product-surface inventory
@@ -141,3 +141,10 @@ verified root cause. Continue only through REA's documented same-origin
 scenarios; do not weaken the global guard, alter unrelated tabs, or use another
 browser-control channel. Account-level access for other documented surfaces
 remains unknown until evidence is captured.
+- [x] Observe the account's Linear surfaces read-only through the Claude in
+      Chrome extension (navigation, projects list/detail, team issues, issue
+      detail, cycles, views, initiatives, inbox, my issues, settings); no
+      records changed and no private data recorded. See `docs/linear-parity-audit.md` › Account observation and gap ledger (2026-12-01).
+- [x] Map observed rows to Circle owners and split into closed, already-at-parity,
+      and open gaps; open gaps carry the reason they cannot close without a
+      scope decision or missing evidence.

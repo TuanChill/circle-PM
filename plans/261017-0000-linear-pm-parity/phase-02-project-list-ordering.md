@@ -9,7 +9,7 @@
 - Circle already has persisted project priority, custom project status, and
   project health values. Its Projects ordering only supported Start date,
   Target date, and Title.
-- Agent ordering is excluded in this phase because Circle has no active,
+- Agent ordering is out of scope (AI feature, see plan non-goals); Circle has no active,
   persisted project-agent field; adding it would be a false data surface.
 
 ## Requirements

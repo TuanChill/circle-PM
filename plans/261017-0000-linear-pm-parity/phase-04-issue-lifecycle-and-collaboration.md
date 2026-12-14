@@ -108,3 +108,25 @@ must use additive, reviewed migrations and retain existing history.
 
 Proceed to project and initiative workflows after all issue-ledger gaps are
 closed or explicitly blocked by a user decision.
+- [x] Add observed issue display parity: grouping by status type, label, and
+      parent issue; ordering by manual, status, assignee, estimate, and due date
+      (missing values last). Unit tests plus a Playwright regroup/reorder case.
+- [x] Persist and apply personal auto-assign preferences (on create, on move
+      into started) with unit, PostgreSQL API, and settings UI coverage.
+- [x] Issue timestamps (2026-12-01): persisted `statusChangedAt` (set on
+      create and status change, backfilled from the latest status activity),
+      `updatedAt`/`statusChangedAt` in the API, Updated and Time in status
+      ordering and display properties. PostgreSQL API, migration, and unit tests.
+- [x] Cycle grouping (chronological, "No cycle" last) with unit coverage.
+- [x] Make a copy (observed 2026-12-01: opens a prefilled new-issue composer
+      titled "<title> (copy)" with status, priority, assignee, project, labels,
+      and cycle; saved with "Save copy"). Description, estimate, due date,
+      milestone, and parent are copied by inference. Context menu and issue
+      header menu; unit tests plus local browser save check.
+- [ ] Open (needs decision/evidence): row sub-grouping, link-count ordering,
+      creator/PR properties, remind me, description history, convert to, and
+      copying with "Include sub-issues" (documented; not observed because the
+      sampled issue had no sub-issues). (Agent grouping and run loop are AI
+      features and out of scope.) See `docs/linear-parity-audit.md` › Account observation and gap ledger (2026-12-01).
+- [ ] Linear quick-search multi-select remains unobserved (not reproduced in
+      the read-only session).

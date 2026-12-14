@@ -33,7 +33,7 @@ The [Linear Docs index](https://linear.app/docs) currently organizes the
 product into Intake, Projects and initiatives, Issues and cycles, Coding and
 review, Agents and automation, Insights and outcomes, Working in Linear,
 Integrations, Administration, and Importers; this inventory maps those
-documented areas alongside the existing high-level implementation matrix. The
+documented areas (except AI agents and coding sessions, which are out of scope) alongside the existing high-level implementation matrix. The
 matrix remains the implementation summary; this table decomposes its broad
 rows into workflow scenarios and adds documented areas not separately tracked
 there.
@@ -51,8 +51,6 @@ there.
 | Dashboards, Insights, and work analytics                               | [Dashboards](https://linear.app/docs/dashboards) and [Insights](https://linear.app/docs/insights): filtered issue datasets, measure/slice/segment charts, historical burn-up, metric blocks, tables, dashboard-level plus per-insight filters, share links, and CSV export. Insights require Business/Enterprise; Dashboards require Enterprise.                                               | Circle project/cycle detail has scoped progress views, but no workspace dashboard, Insights route, or dedicated analytics module is present in the current route/module inventory.                                                                                              | Documented; reference plan/access unknown. Circle progress views are not equivalent to configurable Insights or dashboards; no parity claim.                                                                                                     | Compose a cross-team dashboard, combine charts/metrics/tables, test dashboard and per-insight filters, verify private-team scoping, drill into source issues, and share/export with the correct role and plan gates.                        |
 | Customer Requests                                                      | [Customer Requests](https://linear.app/docs/customer-requests): customers and feedback requests connect to issues/projects, support filtering and customer context, and may sync from integrations; workspace setting enables the feature.                                                                                                                                                     | `/[orgId]/settings/customer-requests` renders `PLACEHOLDER_SECTIONS['customer-requests']`; no customer-request backend module is present.                                                                                                                                       | Documented; account setting/plan unknown. Circle is a placeholder; no parity claim.                                                                                                                                                              | Create a customer/request link, surface it on customer, issue, and project views, filter by customer attributes, and verify integration-source attribution without leaking another workspace's data.                                        |
 | Linear Asks and intake channels                                        | [Linear Asks](https://linear.app/docs/linear-asks): Slack, email, and web-form submissions become triage issues with synced requester conversations; web forms and advanced capabilities are plan-gated.                                                                                                                                                                                       | `/[orgId]/settings/asks` renders `PLACEHOLDER_SECTIONS['asks']`; no Asks backend module or intake route is present.                                                                                                                                                             | Documented; account plan and enabled channels unknown. Circle is a placeholder; no parity claim.                                                                                                                                                 | Submit a request through each enabled channel, verify template/required-field validation, triage routing, synced replies, and requester visibility. External delivery requires provider contracts.                                          |
-| Linear Agent and third-party agents                                    | [Linear Agent](https://linear.app/docs/linear-agent) and [AI Agents](https://linear.app/docs/agents-in-linear): workspace-context chat, permitted work updates, skills/loops, and installed agents operate within existing access controls.                                                                                                                                                    | `/[orgId]/agent` currently calls `notFound()`; an `agent` service/module exists but production behavior is explicitly not configured instead of returning canned replies. `/settings/ai` also calls `notFound()`.                                                               | Documented; account feature access unknown. Circle chat/settings surface is unavailable; no parity claim.                                                                                                                                        | Ask for a scoped work summary, inspect cited workspace context, attempt an out-of-scope request, and verify permission-safe response plus persisted conversation lifecycle.                                                                 |
-| Coding sessions, diffs, and code reviews                               | [Coding sessions](https://linear.app/docs/coding-sessions) and [GitHub integration](https://linear.app/docs/github-integration): an issue-linked agent session can produce a draft PR and flow into review/diff screens.                                                                                                                                                                       | `/[orgId]/reviews/*`, `/[orgId]/settings/code-and-reviews`; `reviews` module. No coding-session execution module or cloud environment/session lifecycle is present.                                                                                                             | Documented; account setup/repository access unknown. Reviews are partial; delegated coding-session behavior is not implemented or verified.                                                                                                      | Delegate an issue to a configured isolated session, follow/steer progress, inspect produced diff and PR linkage, and enforce repository/workspace permissions and failure states.                                                           |
 | Releases and changelog                                                 | [Releases](https://linear.app/docs/releases) and [Features](https://linear.app/features): scheduled/continuous pipelines, generated release notes, and chronological changelog.                                                                                                                                                                                                                | `/[orgId]/settings/releases` renders `PLACEHOLDER_SECTIONS['releases']`; no release backend module or changelog route is present.                                                                                                                                               | Documented; account setup unknown. Circle is a placeholder; no parity claim.                                                                                                                                                                     | Configure a release pipeline, create a release from completed work, generate/edit notes, and verify chronological changelog and integration failure/retry handling.                                                                         |
 | Integrations and automation                                            | [Integration Directory](https://linear.app/docs/integration-directory), [GitHub](https://linear.app/docs/github-integration), and [Teams](https://linear.app/docs/teams): installable workspace apps, issue/PR linking, workflow automation, and integration-specific permissions.                                                                                                             | `/[orgId]/settings/integrations` currently configures a persisted Lark bot; `/settings/code-and-reviews` covers review settings. `lark-integration` exists; the project-service module inventory has no dedicated GitHub/marketplace integration module.                        | Documented; enabled integrations and role access unknown. Circle's Lark path is real, but Linear integration breadth and GitHub workflow behavior are not at parity.                                                                             | Connect a test provider, validate scoped OAuth/configuration and webhook idempotency, reflect issue/PR state, and revoke access cleanly. Do not use production credentials for local tests.                                                 |
 | Import/export and data portability                                     | [Import Guide](https://linear.app/docs/import-issues?noRedirect=1) and [Security](https://linear.app/docs/security): admin-gated importer flows review/map source entities before execution; workspace data can be exported.                                                                                                                                                                   | No importer route/module is present in the current route/module inventory.                                                                                                                                                                                                      | Documented; account admin access and available importers unknown. Circle has no mapped importer parity; export behavior requires separate source verification.                                                                                   | Preview a source import, map teams/members/labels, validate dry-run errors and duplicate handling, then verify an explicit export can be restored without cross-workspace data.                                                             |
@@ -432,3 +430,118 @@ there.
   teardown now removes its UUID schema; the previous empty test schema was
   verified to contain no objects and removed without `CASCADE`. These checks
   verify API persistence and scope, not full account-level Linear behavior.
+
+## Account observation and gap ledger (2026-12-01)
+
+REA was replaced by the Claude in Chrome extension for read-only observation of
+the authenticated reference workspace (Free plan). Only menus, display popovers,
+and list/detail pages were opened; no Linear record was created, edited, or
+deleted. Workspace names, members, emails, and issue/project content are not
+recorded here. "Observed" below means seen in that session.
+
+### Observed surfaces
+
+| Surface | Observed behavior (generalized) |
+| --- | --- |
+| Navigation | Personal: Inbox, My issues, Reviews, Documents, Agent. Workspace: Projects, Views, Loops, More (Initiatives behind More). Team: Home, Issues, Cycles (Current/Upcoming), Projects, Views. |
+| Projects list | Saved project-view tabs; List/Board/Timeline. Grouping: none, lead, member, status, status type, priority, label, health, start date, target date; sub-grouping; ordering incl. Manual; show closed; show empty groups. Properties: ID, milestones, summary, priority, status, health, lead, members, dependencies, start/target date, issues, created/updated/completed, labels. |
+| Project detail | Tabs Overview/Activity/Issues plus saved views. Overview chips (status, priority, lead, members, start→target, labels), latest update card with health and property-diff summary, description, add milestone. Side panel: properties (incl. Slack channel), milestones, progress (scope/started/completed burn-up; breakdown by assignee/label/cycle), recent activity. |
+| Team issues | Active/Backlog/All tabs plus saved views; List/Board. Columns/grouping: status, status type, assignee, agent, project, priority, cycle, label, parent issue; rows (sub-grouping). Ordering: manual, title, status, priority, assignee, agent, estimate, updated, created, due date, link count, time in status. Toggles: order completed by recency, completed issues, sub-issues, empty columns. Properties include creator and pull requests. |
+| Issue detail | Parent breadcrumb with sub-issue progress, sub-issues, activity with subscribe, automatic cycle-rollover activity. Menu: due date, link, document, create related, mark as, remove, copy, convert to, make a copy, favorite, remind me, subscribe, run loop, description history, delete. |
+| Cycles | Timeline of planned/upcoming/current/completed cycles with capacity %, scope, success %; current cycle expands an inline burn-up chart. |
+| Views / Initiatives / Inbox / My issues | Views: Issues/Projects tabs with empty state. Initiatives: Active/Planned/All tabs with empty state. Inbox: notification list (assignment, reopen, project update, membership, document edit) with unread state and detail pane. My issues: Assigned/Created/Subscribed/Activity tabs. |
+| Settings | Personal (preferences, profile, notifications, code & reviews, security, connected accounts, agent personalization), Issues (labels, templates, SLAs), Projects (labels, templates, statuses, updates), Features (AI & agents, code, loops, initiatives, documents, customer requests, releases, pulse, asks, emojis), Integrations, Administration (workspace, teams, members, permissions, security, MCP connectors, API, applications, billing, usage, import/export). Preferences include auto-assign on create and on move to started. |
+
+### Closed in this pass (Circle behavior + regression coverage)
+
+- Project grouping by lead, member, status, status type, priority, label, and
+  health (multi-valued member/label groups, trailing "No …" group, catalog order,
+  empty-group toggle) plus a Start date list property — `lib/project-grouping.ts`,
+  6 unit tests.
+- Issue grouping by status type, label, and parent issue; ordering by manual
+  (rank), status, assignee, estimate, and due date with missing values last in
+  both directions — `lib/issue-grouping.ts`, `lib/issue-sorting.ts`, 8 unit tests
+  and a Playwright scenario that regroups and reorders persisted issues.
+- Milestone lifecycle regressions (add/rename with issue re-link, description
+  and date clearing, delete with unlink, reorder, toggle, access) — 8 specs. The
+  reorder endpoint accepted duplicate ids (`['m1','m1']`); it now rejects them.
+- Personal automation preferences (auto-assign on create; on move into a
+  started status) persisted in `member_preferences` (migration
+  `Migration20261201120000`), exposed at `/preferences`, applied server-side in
+  issue create/update, and shown in Settings › Preferences. Covered by 3 unit
+  specs and a PostgreSQL API case.
+
+Verification: project-service jest 314/314, oxlint and typecheck clean; issue
+persistence integration 4/4 and migration applied on the local `circle_test`
+container; web unit 41/41, `next lint`, typecheck, and build pass; Playwright
+4/4. `schema:update --dump` shows only a pre-existing `initiative_hierarchies`
+foreign-key re-creation diff unrelated to this pass.
+
+### Already at parity on inspection (no change needed)
+
+Workspace Views Issues/Projects tabs, Initiatives tab set, cycle list
+capacity/success/burn-up, project dependency display, milestone UI
+(edit/delete/reorder/progress/focus), My issues tab set, notification inbox
+lifecycle.
+
+### Closed 2026-12-01 (timestamps, copy, cycle grouping)
+
+- Cycle logic: success = (completed + 25% of started) / scope; scope and
+  progress in estimate points when the team uses estimates; uncapped capacity
+  (over-allocation shows above 100%); weekend-flat target line; auto-add split
+  into "Active issues & due date" (unstarted, started, and open issues due in
+  the target cycle; triage and canceled excluded by inference) and "Completed
+  issues", with Keep in Active / Move to Backlog when enabling the former.
+  Source: https://linear.app/docs/use-cycles and the team Cycles settings page
+  (read only). Completed issues auto-added during a cooldown go to the next
+  cycle, following the live settings text over the older docs (user decision).
+- Cycle date edits follow Linear's rules: completed cycle dates are locked,
+  shortening leaves a paused gap, extending shortens the following cycle
+  (keeping the cooldown) and may not remove it.
+- Cycle lifecycle (2026-12-02): no manual complete or status change; the
+  current cycle offers "End cycle today", the next cycle "Start cycle today".
+- Issue timestamps: `status_changed_at` column (set on create and status
+  change; backfilled from the latest status activity, else `created_at`) and
+  `updatedAt`/`statusChangedAt` in issue responses. Issue Display gains Updated
+  and Time in status orderings and display properties (previously inert
+  toggles). Covered by PostgreSQL API, migration up/down, and unit tests.
+- Project timestamps: `completed_at` column (stamped on entering a completed
+  status, cleared on reopen; existing completed projects backfilled from
+  `updated_at`, an inferred value) and Created/Updated/Completed list columns.
+- Issue grouping by cycle, chronological with "No cycle" last (ordering is
+  inferred; Linear's exact cycle-group order was not observed).
+- Make a copy: observed in the reference account by opening and discarding the
+  composer (no record created). Circle opens the create dialog prefilled with
+  "<title> (copy)" and the issue properties, saved with "Save copy".
+
+### Visual alignment (2026-12-01)
+
+Compared side by side with the reference account (read-only) on a local preview
+with fictional data. Aligned: Inter UI font at 13px, near-black app/panel/border
+tokens, 28px sidebar rows, workspace switcher, pill tabs, neutral rounded group
+headers for issue lists, boards, and project lists, 40px project rows, the
+project overview property-chip row with a Latest update card, and a compact
+issue detail (smaller title, visible description placeholder, compact
+attachments, comments interleaved with activity events by time, borderless
+properties panel, no issue count beside My issues tabs). The light theme was
+checked for regressions only: the reference account was not switched to light
+because that changes an account setting. Fixed while verifying: a render loop in the
+create-project dialog and project icons rendered as invalid components in the
+issue project selector.
+
+### Open gaps (not implemented; need a scope decision or missing evidence)
+
+Out of scope by decision (2026-12-01): AI features — Linear Agent, AI & agents
+settings, agent personalization, coding sessions, loops/run loop, and agent
+grouping/ordering. Their Circle routes stay hidden; backend modules are kept.
+
+| Gap | Reason it stays open |
+| --- | --- |
+| Project grouping by start/target date, project sub-grouping, manual project ordering, project ID/summary properties | Date-bucket and manual-order semantics not observable without mutation. |
+| Issue row sub-grouping, ordering by link count, creator and pull-request properties | Sub-grouping semantics unobserved; PR properties need a PR provider. |
+| Issue menu: remind me, description history, convert to; Make a copy with "Include sub-issues" | Reminder delivery has no Circle backend; history requires description versioning; the sub-issue copy toggle was not observable on the sampled issue. |
+| Personal navigation Reviews (hidden in Circle), workspace Documents | Reviews were intentionally hidden; workspace-level documents have no backend. |
+| Settings: SLAs, emojis, pulse, asks, releases, customer requests, code, MCP connectors, API keys, applications, billing, usage, import/export, permissions | Placeholder or absent; most need external providers, billing, or new product modules. |
+| Preferences: default home view, display names, first day of week, emoticon conversion, send keys, font size, pointer cursor, underline links, code theme, diagram style, desktop links | Not persisted; low behavioral impact; not implemented in this pass. |
+| Project side panel Slack channel and progress breakdown by assignee/label/cycle | Slack needs provider credentials; breakdown not implemented. |
+| Insights/Dashboards, native desktop/mobile clients | Plan-gated (not available on the observed Free plan) or outside this repository. |

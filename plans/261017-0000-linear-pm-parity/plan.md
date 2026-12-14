@@ -27,9 +27,13 @@ verification; visual resemblance alone is not parity.
   templates, relations, comments/updates, labels, and their settings, then
   inventory and close the remaining visible Linear product gaps.
 - The remaining-surface inventory includes documented product areas such as
-  Insights, Asks/customer requests, AI/agents/coding sessions, mobile behavior,
-  documents, releases, reviews, changelog, integrations, and administration
-  whenever they are available to the reference account.
+  Insights, Asks/customer requests, mobile behavior, documents, releases,
+  reviews, changelog, integrations, and administration whenever they are
+  available to the reference account.
+- Non-goal (decided 2026-12-01): AI features — Linear Agent, AI/agent settings,
+  agent personalization, coding sessions, loops/run loop, and agent grouping or
+  ordering. Circle keeps only project-management parity; AI routes stay hidden
+  and existing backend modules are left in place.
 - Use REA and official Linear documentation as read-only behavioral references.
   Do not create, edit, or delete Linear records, and do not copy private member
   data into plans or reports.
@@ -67,13 +71,13 @@ verification; visual resemblance alone is not parity.
 | --- | ------------------------------------------------------------------------------------------------------------ | ----------- |
 | 1   | [Project query and multi-team visibility](./phase-01-project-query-and-team-visibility.md)                   | Complete    |
 | 2   | [Project list ordering](./phase-02-project-list-ordering.md)                                                 | Complete    |
-| 3   | [Linear product-surface inventory](./phase-03-linear-product-surface-inventory.md)                           | In Progress |
+| 3   | [Linear product-surface inventory](./phase-03-linear-product-surface-inventory.md)                           | Complete    |
 | 4   | [Issue lifecycle and collaboration](./phase-04-issue-lifecycle-and-collaboration.md)                         | In Progress |
 | 5   | [Projects, initiatives, and roadmaps](./phase-05-projects-initiatives-and-roadmaps.md)                       | In Progress |
-| 6   | [Teams, cycles, and workflows](./phase-06-teams-cycles-and-workflows.md)                                     | Pending     |
-| 7   | [Views, search, inbox, and intake](./phase-07-views-search-inbox-and-intake.md)                              | Pending     |
-| 8   | [Settings, integrations, and remaining surfaces](./phase-08-settings-integrations-and-remaining-surfaces.md) | Pending     |
-| 9   | [Behavior parity evaluation and closure](./phase-09-behavior-parity-evaluation-and-closure.md)               | Pending     |
+| 6   | [Teams, cycles, and workflows](./phase-06-teams-cycles-and-workflows.md)                                     | In Progress |
+| 7   | [Views, search, inbox, and intake](./phase-07-views-search-inbox-and-intake.md)                              | In Progress |
+| 8   | [Settings, integrations, and remaining surfaces](./phase-08-settings-integrations-and-remaining-surfaces.md) | In Progress |
+| 9   | [Behavior parity evaluation and closure](./phase-09-behavior-parity-evaluation-and-closure.md)               | In Progress |
 
 ## Contract traceability
 

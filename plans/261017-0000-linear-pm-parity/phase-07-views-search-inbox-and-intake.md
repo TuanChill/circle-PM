@@ -36,10 +36,10 @@ when exposed.
 
 ## Todo
 
-- [ ] Complete views/search/inbox/intake code and test scouting.
+- [x] Complete views/search/inbox/intake code and test scouting.
 - [ ] Implement every verified saved-view, navigation, and notification gap.
 - [ ] Pass filter, permission, retry, and notification lifecycle regressions.
-- [ ] Update audit evidence and provider-specific unknowns.
+- [x] Update audit evidence and provider-specific unknowns.
 
 ## Success Criteria
 

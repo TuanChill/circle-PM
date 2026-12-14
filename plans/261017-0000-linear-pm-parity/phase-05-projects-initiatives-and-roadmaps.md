@@ -65,7 +65,7 @@ never mutate a child's project links merely to compute its parent's view.
 
 ## Todo
 
-- [ ] Complete project/initiative-specific code and test scouting.
+- [x] Complete project/initiative-specific code and test scouting.
 - [x] Persist project dependencies with same-workspace/access validation,
       idempotent creation, scoped reads, and privacy-preserving deletion.
 - [x] Expose blocked-by/blocking relations in project overview/properties and
@@ -77,7 +77,7 @@ never mutate a child's project links merely to compute its parent's view.
 - [x] Run local PostgreSQL API persistence tests for project-template rollback
       and project dependencies (1/1 each). The dependency test now removes its
       UUID schema during teardown; no temporary schemas remain after a run.
-- [ ] Complete the project milestone lifecycle: descriptions, edit/delete/date
+- [x] Complete the project milestone lifecycle: descriptions, edit/delete/date
       changes, stable reordering, and consistent project-scoped issue references
       through authenticated APIs and the detail UI.
 - [ ] Finish issue-to-milestone workflows: create/edit selection, milestone
@@ -110,3 +110,17 @@ both server scope and client rendering; never infer health from missing data.
 ## Next steps
 
 Proceed to teams and cycles after this phase's evidence-backed gap set passes.
+- [x] Milestone lifecycle regression suite (8 specs); reorder now rejects
+      duplicate milestone ids.
+- [x] Observed project display parity: grouping by lead, member, status,
+      status type, priority, label, health; Start date property.
+- [x] Project Created/Updated/Completed display properties (2026-12-01):
+      persisted `completedAt` (stamped on entering a completed status, cleared
+      on reopen, backfilled from `updated_at`), API timestamps, unit and
+      PostgreSQL API tests. Linear's observed project orderings do not include
+      these dates, so no ordering was added.
+- [ ] Open: project date-bucket grouping, sub-grouping, manual ordering,
+      progress breakdown, Slack channel,
+      milestone-to-project conversion (not observed or documented in the
+      reference session). Initiative hierarchy remains documentation-only on the
+      Free plan. See `docs/linear-parity-audit.md` › Account observation and gap ledger (2026-12-01).
