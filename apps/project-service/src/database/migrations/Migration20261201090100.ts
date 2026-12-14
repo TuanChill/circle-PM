@@ -1,10 +1,14 @@
 import { Migration } from '@mikro-orm/migrations';
 
-/** Channel-agnostic integration outbox: subscriptions, events, deliveries, link codes. */
-export class Migration20261201090000 extends Migration {
+/**
+ * Channel-agnostic integration outbox: subscriptions, events, deliveries, link codes.
+ * Idempotent: it first shipped as Migration20261201090000, a name main also used
+ * for the mention-email migration, so databases may already have these tables.
+ */
+export class Migration20261201090100 extends Migration {
   override up(): void | Promise<void> {
     this.addSql(`
-      create table "integration_subscriptions" (
+      create table if not exists "integration_subscriptions" (
         "id" uuid not null,
         "workspace_id" varchar(255) not null,
         "scope_type" varchar(255) not null default 'project',
@@ -23,11 +27,11 @@ export class Migration20261201090000 extends Migration {
       );
     `);
     this.addSql(
-      `create index "integration_subscriptions_scope_status_index" on "integration_subscriptions" ("scope_type", "scope_id", "status");`,
+      `create index if not exists "integration_subscriptions_scope_status_index" on "integration_subscriptions" ("scope_type", "scope_id", "status");`,
     );
 
     this.addSql(`
-      create table "integration_events" (
+      create table if not exists "integration_events" (
         "id" uuid not null,
         "workspace_id" varchar(255) not null,
         "scope_type" varchar(255) not null default 'project',
@@ -41,11 +45,11 @@ export class Migration20261201090000 extends Migration {
       );
     `);
     this.addSql(
-      `create index "integration_events_created_at_index" on "integration_events" ("created_at");`,
+      `create index if not exists "integration_events_created_at_index" on "integration_events" ("created_at");`,
     );
 
     this.addSql(`
-      create table "integration_deliveries" (
+      create table if not exists "integration_deliveries" (
         "id" uuid not null,
         "event_id" uuid not null,
         "subscription_id" uuid not null,
@@ -65,11 +69,11 @@ export class Migration20261201090000 extends Migration {
       );
     `);
     this.addSql(
-      `create index "integration_deliveries_claim_index" on "integration_deliveries" ("channel", "status", "subscription_id", "created_at");`,
+      `create index if not exists "integration_deliveries_claim_index" on "integration_deliveries" ("channel", "status", "subscription_id", "created_at");`,
     );
 
     this.addSql(`
-      create table "integration_link_codes" (
+      create table if not exists "integration_link_codes" (
         "id" uuid not null,
         "code_hash" varchar(255) not null,
         "workspace_id" varchar(255) not null,

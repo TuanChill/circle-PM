@@ -34,11 +34,19 @@ export class Notification {
   @Property({ type: 'text' })
   content: string;
 
+  /** The comment that triggered this notification, for comment/mention types. */
+  @Property({ type: 'string', nullable: true })
+  commentId?: string | null;
+
   @Property({ type: 'boolean', default: false })
   read: boolean;
 
   @Property({ type: 'timestamp with time zone', nullable: true })
   snoozedUntil?: Date | null;
+
+  /** Set once an email for this notification has been sent (or claimed for sending). */
+  @Property({ type: 'timestamp with time zone', nullable: true })
+  emailedAt?: Date | null;
 
   @Property({ type: 'timestamp with time zone', onCreate: () => new Date() })
   createdAt: Date = new Date();

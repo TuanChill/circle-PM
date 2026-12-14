@@ -25,7 +25,7 @@ Delivery is at-least-once. A crash between Telegram accepting a message and the 
 | `TELEGRAM_BOT_SERVICE_APP_PORT` | telegram-bot-service | Health endpoint port (default `3306`). |
 | `TELEGRAM_BOT_POLL_INTERVAL_MS` | telegram-bot-service | Delivery claim interval (default `3000`). |
 
-4. Run migrations for `project-service` (`Migration20261201090000` creates the `integration_*` tables), then start `telegram-bot-service`.
+4. Run migrations for `project-service` (`Migration20261201090100` creates the `integration_*` tables), then start `telegram-bot-service`.
 
 **Run exactly one replica.** Telegram allows one `getUpdates` consumer per bot; a second instance (or a webhook set on the bot) makes both log `Another getUpdates consumer or a webhook is active` and back off. Delivery itself is safe with several workers, but linking needs one.
 
