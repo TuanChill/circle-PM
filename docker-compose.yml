@@ -208,6 +208,8 @@ services:
         SERVICE: telegram-bot-service
     ports:
       - '${TELEGRAM_BOT_SERVICE_APP_PORT:-3306}:${TELEGRAM_BOT_SERVICE_APP_PORT:-3306}'
+    env_file:
+      - .env
     environment:
       GRPC_PROJECT_SERVICE_HOST: project-service
       GRPC_PROJECT_SERVICE_PORT: ${GRPC_PROJECT_SERVICE_PORT:-3314}
