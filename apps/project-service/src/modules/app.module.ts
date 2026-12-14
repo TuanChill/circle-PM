@@ -25,6 +25,7 @@ import { IssueTemplatesModule } from './issue-templates/issue-templates.module';
 import { IssuesModule } from './issues/issues.module';
 import { LabelsModule } from './labels/labels.module';
 import { LarkIntegrationModule } from './lark-integration/lark-integration.module';
+import { MemberPreferencesModule } from './member-preferences/member-preferences.module';
 import { MembersModule } from './members/members.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { PresenceModule } from './presence/presence.module';
@@ -92,6 +93,7 @@ import { appConfiguration, dbConfiguration } from '../config';
     InitiativesModule,
     DocumentsModule,
     InboxModule,
+    MemberPreferencesModule,
     ViewsModule,
     ReviewsModule,
     SeedModule,

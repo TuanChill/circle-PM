@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -113,8 +114,25 @@ export class UpdateCycleSettingsDto {
   @IsOptional()
   upcomingCycleCount?: number;
 
-  @ApiPropertyOptional({ default: false })
+  @ApiPropertyOptional({
+    default: false,
+    description: 'Auto-add unstarted, started, and due-date-matched open issues',
+  })
   @IsBoolean()
   @IsOptional()
   autoAddActiveIssues?: boolean;
+
+  @ApiPropertyOptional({ default: false, description: 'Auto-add completed issues' })
+  @IsBoolean()
+  @IsOptional()
+  autoAddCompletedIssues?: boolean;
+
+  @ApiPropertyOptional({
+    enum: ['keep-in-active', 'move-to-backlog'],
+    description:
+      'When turning on active-issue auto-add: keep existing active issues without a cycle (they join the current or next cycle) or move them to backlog',
+  })
+  @IsIn(['keep-in-active', 'move-to-backlog'])
+  @IsOptional()
+  existingActiveIssues?: 'keep-in-active' | 'move-to-backlog';
 }

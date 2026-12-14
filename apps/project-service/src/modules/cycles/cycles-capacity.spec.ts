@@ -161,25 +161,22 @@ describe('CyclesService capacity integration', () => {
         estimate: 8,
       }),
     ];
+    const estimateTeam = new Team({
+      id: 'team-a',
+      estimateEnabled: true,
+      estimateScale: 'fibonacci',
+      estimateExtended: false,
+      estimateZero: false,
+      unestimatedAsOne: true,
+    });
     const em = {
       findOne: jest.fn(async (entity: unknown) => {
-        if (entity === CycleSettings || entity === CycleHistory) return null;
+        if (entity === Team) return estimateTeam;
         return null;
       }),
       find: jest.fn(async (entity: unknown, where?: Record<string, any>) => {
         if (entity === Cycle) return [previous, upcoming];
-        if (entity === Team) {
-          return [
-            new Team({
-              id: 'team-a',
-              estimateEnabled: true,
-              estimateScale: 'fibonacci',
-              estimateExtended: false,
-              estimateZero: false,
-              unestimatedAsOne: true,
-            }),
-          ];
-        }
+        if (entity === Team) return [estimateTeam];
         if (entity === TeamMember) return [{ teamId: 'team-a' }];
         if (entity === CycleHistory) return [];
         if (entity === Issue) {
@@ -199,9 +196,13 @@ describe('CyclesService capacity integration', () => {
 
     const result = await service.findAll('member-a', 'team-a');
 
+    // Scope is measured in the same estimate points as capacity.
     expect(result.find((cycle) => cycle.id === 'cycle-upcoming')).toMatchObject({
-      scope: 1,
+      scope: 8,
       capacity: 62,
+    });
+    expect(result.find((cycle) => cycle.id === 'cycle-previous')).toMatchObject({
+      scope: 13,
     });
   });
 });

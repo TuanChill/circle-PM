@@ -16,6 +16,7 @@ import {
   UpdateProjectDto,
   UpdateProjectUpdateDto,
 } from './dto/project.dto';
+import { nextProjectCompletedAt } from './project-completion-time';
 import { calculateProjectMilestoneSignals } from './project-milestone-progress';
 import { getProjectPropertyValidationError } from './project-rules';
 import { isProjectScopeVisible, projectIssueWhere } from './project-scope';
@@ -472,6 +473,9 @@ export class ProjectsService {
       targetDate: project.targetDate
         ? project.targetDate.toISOString().split('T')[0]
         : undefined,
+      createdAt: project.createdAt?.toISOString(),
+      updatedAt: project.updatedAt?.toISOString(),
+      completedAt: project.completedAt?.toISOString() ?? null,
       lead,
       priority,
       health,
@@ -1124,6 +1128,12 @@ export class ProjectsService {
       leadId: dto.leadId || memberId,
       statusId: resolvedStatus.id,
       statusCategory: resolvedStatus.category,
+      completedAt: nextProjectCompletedAt(
+        undefined,
+        resolvedStatus.category,
+        null,
+        new Date(),
+      ),
       priorityId: dto.priorityId || 'no-priority',
       healthId: dto.healthId || 'on-track',
       percentComplete: dto.percentComplete || 0,
@@ -1219,6 +1229,12 @@ export class ProjectsService {
     if (dto.teamId !== undefined) project.teamId = dto.teamId;
     if (dto.leadId !== undefined) project.leadId = dto.leadId;
     if (resolvedStatus) {
+      project.completedAt = nextProjectCompletedAt(
+        project.statusCategory,
+        resolvedStatus.category,
+        project.completedAt,
+        new Date(),
+      );
       project.statusId = resolvedStatus.id;
       project.statusCategory = resolvedStatus.category;
     }
@@ -1559,6 +1575,7 @@ export class ProjectsService {
     );
     if (
       dto.milestoneIds.length !== milestones.length ||
+      new Set(dto.milestoneIds).size !== dto.milestoneIds.length ||
       dto.milestoneIds.some((milestoneId) => !milestoneById.has(milestoneId))
     ) {
       throw new BadRequestException(

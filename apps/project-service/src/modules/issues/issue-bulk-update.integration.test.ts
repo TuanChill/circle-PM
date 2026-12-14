@@ -18,6 +18,7 @@ import {
   IssueActivity,
   IssueStatus,
   Member,
+  MemberPreference,
   Team,
   TeamMember,
   Workspace,
@@ -196,6 +197,13 @@ describe('Issue bulk update persistence and authorization', () => {
         name: 'Backlog',
         color: '#777777',
         category: 'backlog',
+      }),
+      new IssueStatus({
+        id: 'status-started',
+        teamId: 'team-test',
+        name: 'In Progress',
+        color: '#777777',
+        category: 'started',
       }),
       new IssueStatus({
         id: 'status-foreign',
@@ -497,5 +505,114 @@ describe('Issue bulk update persistence and authorization', () => {
       ]),
       [['FLT-001', 0]],
     );
+  });
+
+  it('applies persisted auto-assign preferences on create and on start', async () => {
+    if (!testOrm || !app)
+      throw new Error('Local issue persistence test setup did not complete');
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${ownerToken}` };
+
+    const unassigned = await request(server)
+      .post('/issues')
+      .set(auth)
+      .send({ title: 'No preference yet', teamId: 'team-test' })
+      .expect(201);
+    assert.equal(unassigned.body.assigneeId ?? null, null);
+
+    await testOrm.em
+      .fork()
+      .persist(
+        new MemberPreference({
+          memberId: 'member-owner',
+          autoAssignOnCreate: true,
+          autoAssignOnStart: true,
+        }),
+      )
+      .flush();
+
+    const created = await request(server)
+      .post('/issues')
+      .set(auth)
+      .send({ title: 'Auto assigned on create', teamId: 'team-test' })
+      .expect(201);
+    const explicit = await request(server)
+      .post('/issues')
+      .set(auth)
+      .send({
+        title: 'Explicit assignee wins',
+        teamId: 'team-test',
+        assigneeId: 'member-workspace-only',
+      })
+      .expect(201);
+
+    await request(server)
+      .patch(`/issues/${unassigned.body.identifier}`)
+      .set(auth)
+      .send({ statusId: 'status-started' })
+      .expect(200);
+    await request(server)
+      .patch(`/issues/${explicit.body.identifier}`)
+      .set(auth)
+      .send({ statusId: 'status-started' })
+      .expect(200);
+
+    const em = testOrm.em.fork();
+    const assigneeOf = async (identifier: string) =>
+      (await em.findOneOrFail(Issue, { identifier })).assigneeId ?? null;
+    assert.equal(await assigneeOf(created.body.identifier), 'member-owner');
+    assert.equal(await assigneeOf(unassigned.body.identifier), 'member-owner');
+    assert.equal(await assigneeOf(explicit.body.identifier), 'member-workspace-only');
+  });
+  it('records when an issue entered its current status and exposes update timestamps', async () => {
+    if (!testOrm || !app)
+      throw new Error('Local issue persistence test setup did not complete');
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${ownerToken}` };
+
+    const created = await request(server)
+      .post('/issues')
+      .set(auth)
+      .send({ title: 'Track status time', teamId: 'team-test' })
+      .expect(201);
+    const identifier: string = created.body.identifier;
+    const readIssue = () => testOrm!.em.fork().findOneOrFail(Issue, { identifier });
+
+    const initial = await readIssue();
+    assert.ok(initial.statusChangedAt instanceof Date, 'creation sets statusChangedAt');
+    const enteredAt = initial.statusChangedAt.getTime();
+
+    await request(server)
+      .patch(`/issues/${identifier}`)
+      .set(auth)
+      .send({ priorityId: 'high' })
+      .expect(200);
+    assert.equal(
+      (await readIssue()).statusChangedAt?.getTime(),
+      enteredAt,
+      'a non-status edit keeps the status entry time',
+    );
+
+    await request(server)
+      .patch(`/issues/${identifier}`)
+      .set(auth)
+      .send({ statusId: 'status-started' })
+      .expect(200);
+    const moved = await readIssue();
+    assert.ok(
+      (moved.statusChangedAt?.getTime() ?? 0) > enteredAt,
+      'a status change moves the status entry time forward',
+    );
+
+    const list = await request(server)
+      .get('/issues')
+      .query({ teamId: 'team-test' })
+      .set(auth)
+      .expect(200);
+    const listed = (list.body as Array<Record<string, unknown>>).find(
+      (issue) => issue.identifier === identifier,
+    );
+    assert.equal(listed?.statusChangedAt, moved.statusChangedAt?.toISOString());
+    assert.equal(listed?.updatedAt, moved.updatedAt.toISOString());
   });
 });

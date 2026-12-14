@@ -348,23 +348,23 @@ export default function IssueDetails() {
                            setIsEditingTitle(false);
                         }
                      }}
-                     className="text-3xl font-semibold leading-tight h-auto px-2 py-1 -mx-2"
+                     className="text-2xl font-semibold leading-tight h-auto px-2 py-1 -mx-2"
                   />
                ) : (
                   <h1
-                     className="text-3xl font-semibold leading-tight text-balance cursor-text rounded px-2 py-1 -mx-2 hover:bg-accent/40 transition-colors"
+                     className="text-2xl font-semibold leading-tight text-balance cursor-text rounded px-2 py-1 -mx-2 hover:bg-accent/40 transition-colors"
                      onClick={startEditingTitle}
                   >
                      {displayTitle}
                   </h1>
                )}
 
-               <div className="mt-6">
+               <div className="mt-2">
                   <LinearEditor
                      value={initialDescriptionMarkdown}
                      onSave={handleSaveDescription}
                      mode="click-to-edit"
-                     placeholder="Add description or type '/' for commands..."
+                     placeholder="Add description..."
                      className="px-2 py-1 -mx-2 rounded hover:bg-accent/20 transition-colors"
                   />
                </div>
@@ -679,7 +679,7 @@ export default function IssueDetails() {
          </div>
 
          {/* Properties sidebar */}
-         <aside className="hidden lg:block w-80 shrink-0 border-l h-full overflow-y-auto bg-container px-5 py-6">
+         <aside className="hidden lg:block w-80 shrink-0 h-full overflow-y-auto bg-container px-5 py-6">
             <IssuePropertiesPanel issue={issue} detail={detail} />
          </aside>
       </div>

@@ -1,23 +1,17 @@
 'use client';
 
-import {
-   MY_ISSUES_TAB_ITEMS,
-   scopeMyIssues,
-   useMyIssuesTab,
-} from '@/components/common/my-issues/use-my-issues';
+import { MY_ISSUES_TAB_ITEMS, useMyIssuesTab } from '@/components/common/my-issues/use-my-issues';
 import { IssueFilterTrigger } from '@/components/common/issues/issue-filter-trigger';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
-import { useAuthStore } from '@/store/auth-store';
 import { useRightPanelStore } from '@/store/right-panel-store';
 import { useSearchStore } from '@/store/search-store';
 import { BarChart3, PanelRight, SearchIcon } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { DisplayOptions } from '../display-options';
 import Notifications from '../issues/notifications';
-import { useIssues } from '@/hooks/queries/use-issues-query';
 
 function HeaderNav() {
    const { isSearchOpen, toggleSearch, closeSearch, setSearchQuery, searchQuery } =
@@ -92,14 +86,7 @@ function HeaderNav() {
 
 function HeaderOptions() {
    const [tab, setTab] = useMyIssuesTab();
-   const { data: serverIssues = [] } = useIssues();
-   const currentUserId = useAuthStore((state) => state.user?.id ?? null);
    const { openPanel, togglePanel } = useRightPanelStore();
-
-   const count = useMemo(
-      () => scopeMyIssues(serverIssues, tab, currentUserId).length,
-      [serverIssues, tab, currentUserId]
-   );
 
    return (
       <div className="w-full flex justify-between items-center border-b py-1.5 px-6 h-10">
@@ -113,17 +100,14 @@ function HeaderOptions() {
                      className={cn(
                         'px-2.5 h-7 inline-flex items-center rounded-full border text-xs font-medium transition-colors',
                         tab === item.value
-                           ? 'bg-accent text-foreground border-border'
-                           : 'border-transparent text-muted-foreground hover:text-foreground hover:bg-accent/50'
+                           ? 'bg-foreground/10 text-foreground border-border'
+                           : 'bg-foreground/5 border-transparent text-muted-foreground hover:text-foreground hover:bg-foreground/10'
                      )}
                   >
                      {item.label}
                   </button>
                ))}
             </div>
-            <span className="text-sm text-muted-foreground hidden sm:inline">
-               {count} {count === 1 ? 'issue' : 'issues'}
-            </span>
          </div>
          <div className="flex items-center gap-1">
             <IssueFilterTrigger />

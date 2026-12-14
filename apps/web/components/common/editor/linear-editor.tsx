@@ -127,6 +127,7 @@ export function LinearEditor({
          Placeholder.configure({
             placeholder,
             emptyEditorClass: 'is-editor-empty',
+            showOnlyWhenEditable: false,
          }),
          TaskList.configure({
             HTMLAttributes: {

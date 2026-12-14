@@ -5,8 +5,11 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-   --font-sans: var(--font-geist-sans);
+   --font-sans: var(--font-inter), 'SF Pro Display', -apple-system, system-ui, sans-serif;
    --font-mono: var(--font-geist-mono);
+   /* Linear-sized UI text: 13px body copy, 12px secondary. */
+   --text-sm: 0.8125rem;
+   --text-sm--line-height: 1.25rem;
 }
 
 :root {
@@ -47,39 +50,39 @@
 }
 
 .dark {
-   --background: oklch(0.141 0.005 285.823);
-   --foreground: oklch(0.985 0 0);
-   --card: oklch(0.141 0.005 285.823);
+   --background: #09090a;
+   --foreground: #e2e3e5;
+   --card: #121213;
    --card-foreground: oklch(0.985 0 0);
-   --popover: oklch(0.141 0.005 285.823);
+   --popover: #1c1c1e;
    --popover-foreground: oklch(0.985 0 0);
    --primary: oklch(0.985 0 0);
    --primary-foreground: oklch(0.21 0.006 285.885);
-   --secondary: oklch(0.274 0.006 286.033);
+   --secondary: #1c1c1e;
    --secondary-foreground: oklch(0.985 0 0);
-   --muted: oklch(0.274 0.006 286.033);
-   --muted-foreground: oklch(0.705 0.015 286.067);
-   --accent: oklch(0.274 0.006 286.033);
+   --muted: #1c1c1e;
+   --muted-foreground: #929294;
+   --accent: #1f1f21;
    --accent-foreground: oklch(0.985 0 0);
    --destructive: oklch(0.396 0.141 25.723);
    --destructive-foreground: oklch(0.637 0.237 25.331);
-   --border: oklch(0.274 0.006 286.033);
-   --input: oklch(0.274 0.006 286.033);
+   --border: #232326;
+   --input: #232326;
    --ring: oklch(0.442 0.017 285.786);
    --chart-1: oklch(0.488 0.243 264.376);
    --chart-2: oklch(0.696 0.17 162.48);
    --chart-3: oklch(0.769 0.188 70.08);
    --chart-4: oklch(0.627 0.265 303.9);
    --chart-5: oklch(0.645 0.246 16.439);
-   --sidebar: oklch(0.21 0.006 285.885);
-   --sidebar-foreground: oklch(0.985 0 0);
+   --sidebar: #09090a;
+   --sidebar-foreground: #929294;
    --sidebar-primary: oklch(0.488 0.243 264.376);
    --sidebar-primary-foreground: oklch(0.985 0 0);
-   --sidebar-accent: oklch(0.274 0.006 286.033);
-   --sidebar-accent-foreground: oklch(0.985 0 0);
-   --sidebar-border: oklch(0.274 0.006 286.033);
+   --sidebar-accent: #1c1c1e;
+   --sidebar-accent-foreground: #e2e3e5;
+   --sidebar-border: #232326;
    --sidebar-ring: oklch(0.442 0.017 285.786);
-   --container: #101011;
+   --container: #121213;
 }
 
 @theme inline {
@@ -243,6 +246,15 @@ input[type='search'] {
 
 .linear-tiptap-view .ProseMirror:empty::before {
    content: 'Add description...';
+   color: var(--muted-foreground);
+   opacity: 0.7;
+}
+
+.linear-tiptap-editor .ProseMirror p.is-editor-empty:first-child::before {
+   content: attr(data-placeholder);
+   float: left;
+   height: 0;
+   pointer-events: none;
    color: var(--muted-foreground);
    opacity: 0.7;
 }

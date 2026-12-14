@@ -11,6 +11,7 @@ import { useRightPanelStore } from '@/store/right-panel-store';
 import { BarChart3 } from 'lucide-react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { useMemo } from 'react';
+import { groupProjects, type ProjectGroupBucket } from '@/lib/project-grouping';
 import { Filter } from '@/components/layout/headers/projects/filter';
 import ProjectsBoard from './projects-board';
 import { ProjectsDisplayOptions } from './projects-display-options';
@@ -20,12 +21,7 @@ import ProjectsTimeline from './projects-timeline';
 import { Skeleton } from '@/components/ui/skeleton';
 import QueryErrorState from '@/components/common/query-error-state';
 
-export interface ProjectGroup {
-   id: string;
-   name: string;
-   icon?: string;
-   projects: Project[];
-}
+export type ProjectGroup = ProjectGroupBucket;
 
 const TABS = ['all', 'active'] as const;
 
@@ -148,22 +144,10 @@ export default function Projects({ teamId }: { teamId?: string }) {
       return list.sort(compare);
    }, [tab, closedProjects, filters, ordering, teamId, projects]);
 
-   const groups = useMemo<ProjectGroup[]>(() => {
-      if (grouping === 'none') {
-         return [{ id: 'all', name: 'All projects', projects: displayed }];
-      }
-      const groupTeams = teamId ? teams.filter((team) => team.id === teamId) : teams;
-      return groupTeams
-         .map((team) => ({
-            id: team.id,
-            name: team.name,
-            icon: team.icon,
-            projects: displayed.filter((project) =>
-               teamId ? projectIncludesTeam(project, team.id) : project.teamId === team.id
-            ),
-         }))
-         .filter((group) => showEmptyGroups || group.projects.length > 0);
-   }, [displayed, grouping, showEmptyGroups, teamId, teams]);
+   const groups = useMemo<ProjectGroup[]>(
+      () => groupProjects(displayed, grouping, { teams, teamId, showEmpty: showEmptyGroups }),
+      [displayed, grouping, showEmptyGroups, teamId, teams]
+   );
 
    if (isLoading) {
       return (
@@ -208,7 +192,7 @@ export default function Projects({ teamId }: { teamId?: string }) {
       );
    }
 
-   if (grouping !== 'none' && isTeamsError) {
+   if (grouping === 'team' && isTeamsError) {
       return (
          <QueryErrorState
             subject="teams for project grouping"

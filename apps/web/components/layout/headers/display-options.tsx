@@ -32,24 +32,32 @@ import {
 
 const GROUPINGS: { value: GroupingKey; label: string }[] = [
    { value: 'status', label: 'Status' },
+   { value: 'status-type', label: 'Status type' },
    { value: 'assignee', label: 'Assignee' },
-   { value: 'priority', label: 'Priority' },
    { value: 'project', label: 'Project' },
+   { value: 'priority', label: 'Priority' },
+   { value: 'cycle', label: 'Cycle' },
+   { value: 'label', label: 'Label' },
+   { value: 'parent', label: 'Parent issue' },
    { value: 'milestone', label: 'Milestone' },
    { value: 'none', label: 'No grouping' },
 ];
 
-const BOARD_COLUMNS: { value: GroupingKey; label: string }[] = [
-   { value: 'status', label: 'Status' },
-   { value: 'assignee', label: 'Assignee' },
-   { value: 'priority', label: 'Priority' },
-   { value: 'milestone', label: 'Milestone' },
-];
+const BOARD_COLUMNS: { value: GroupingKey; label: string }[] = GROUPINGS.filter(
+   (option) => option.value !== 'none'
+);
 
 const ORDERINGS: { value: OrderingKey; label: string }[] = [
-   { value: 'priority', label: 'Priority' },
-   { value: 'created', label: 'Created' },
+   { value: 'manual', label: 'Manual' },
    { value: 'title', label: 'Title' },
+   { value: 'status', label: 'Status' },
+   { value: 'priority', label: 'Priority' },
+   { value: 'assignee', label: 'Assignee' },
+   { value: 'estimate', label: 'Estimate' },
+   { value: 'updated', label: 'Updated' },
+   { value: 'created', label: 'Created' },
+   { value: 'due-date', label: 'Due date' },
+   { value: 'time-in-status', label: 'Time in status' },
 ];
 
 interface DisplayOptionsProps {

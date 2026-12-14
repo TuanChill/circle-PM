@@ -58,6 +58,7 @@ export function CreateNewIssue() {
       defaultTeamId,
       defaultCycle,
       defaultMilestone,
+      copyDraft,
       openModal,
       closeModal,
    } = useCreateIssueStore();
@@ -88,7 +89,8 @@ export function CreateNewIssue() {
    const routeTeamId = routeTeamMatch ? routeTeamMatch[1] : null;
 
    const activeProject = defaultProject || routeProject || undefined;
-   const activeTeamId = activeProject?.teamId || defaultTeamId || routeTeamId || undefined;
+   const activeTeamId =
+      activeProject?.teamId || defaultTeamId || copyDraft?.teamId || routeTeamId || undefined;
    const activeTeam = teams.find((t) => t.id === activeTeamId);
    const issueTemplatesQuery = useIssueTemplates(resolvedWorkspaceId, activeTeamId);
    const { data: issueTemplates = [] } = issueTemplatesQuery;
@@ -117,7 +119,8 @@ export function CreateNewIssue() {
 
    const activeCycle = defaultCycle || routeCycle || undefined;
 
-   const createDefaultData = useCallback(() => {
+   const createDefaultData = useCallback((): Issue => {
+      if (copyDraft) return copyDraft;
       return {
          id: 'draft',
          identifier: '',
@@ -135,7 +138,7 @@ export function CreateNewIssue() {
          subissues: [],
          rank: '',
       };
-   }, [defaultStatus, activeProject, activeCycle, defaultMilestone]);
+   }, [defaultStatus, activeProject, activeCycle, defaultMilestone, copyDraft]);
 
    const [addIssueForm, setAddIssueForm] = useState<Issue>(createDefaultData());
    const [selectedTemplateId, setSelectedTemplateId] = useState('none');
@@ -155,10 +158,10 @@ export function CreateNewIssue() {
       if (isOpen && !wasOpen.current) {
          setAddIssueForm(createDefaultData());
          setSelectedTemplateId('none');
-         setMilestoneTouched(defaultMilestone === null);
+         setMilestoneTouched(defaultMilestone === null || Boolean(copyDraft));
       }
       wasOpen.current = isOpen;
-   }, [isOpen, createDefaultData, defaultMilestone]);
+   }, [isOpen, createDefaultData, defaultMilestone, copyDraft]);
 
    useEffect(() => {
       const projectId = addIssueForm.project?.id;
@@ -495,7 +498,7 @@ export function CreateNewIssue() {
                      createIssue();
                   }}
                >
-                  {isSubmitting ? 'Creating...' : 'Create issue'}
+                  {isSubmitting ? 'Creating...' : copyDraft ? 'Save copy' : 'Create issue'}
                </Button>
             </div>
          </DialogContent>

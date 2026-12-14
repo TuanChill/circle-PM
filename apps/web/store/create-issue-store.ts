@@ -1,6 +1,7 @@
 import type { Status } from '@/lib/workflow-status';
 import type { Project } from '@/mock-data/projects';
 import type { Cycle } from '@/mock-data/cycles';
+import type { Issue } from '@/mock-data/issues';
 import { create } from 'zustand';
 
 export interface CreateIssueOptions {
@@ -9,6 +10,8 @@ export interface CreateIssueOptions {
    teamId?: string | null;
    cycle?: Cycle | null;
    milestone?: string | null;
+   /** Prefilled draft for "Make a copy"; the dialog saves it as a new issue. */
+   copyDraft?: Issue | null;
 }
 
 interface CreateIssueState {
@@ -18,6 +21,7 @@ interface CreateIssueState {
    defaultTeamId: string | null;
    defaultCycle: Cycle | null;
    defaultMilestone: string | null | undefined;
+   copyDraft: Issue | null;
 
    // Actions
    openModal: (options?: CreateIssueOptions | Status) => void;
@@ -34,6 +38,7 @@ export const useCreateIssueStore = create<CreateIssueState>((set) => ({
    defaultTeamId: null,
    defaultCycle: null,
    defaultMilestone: undefined,
+   copyDraft: null,
 
    // Actions
    openModal: (options) => {
@@ -57,6 +62,7 @@ export const useCreateIssueStore = create<CreateIssueState>((set) => ({
          defaultTeamId: opt.teamId !== undefined ? opt.teamId : null,
          defaultCycle: opt.cycle !== undefined ? opt.cycle : null,
          defaultMilestone: opt.milestone,
+         copyDraft: opt.copyDraft ?? null,
       });
    },
    closeModal: () =>
@@ -67,6 +73,7 @@ export const useCreateIssueStore = create<CreateIssueState>((set) => ({
          defaultTeamId: null,
          defaultCycle: null,
          defaultMilestone: undefined,
+         copyDraft: null,
       }),
    setDefaultStatus: (status) => set({ defaultStatus: status }),
    setDefaultProject: (project) => set({ defaultProject: project }),

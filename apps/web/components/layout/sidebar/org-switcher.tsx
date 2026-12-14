@@ -4,7 +4,7 @@ import * as React from 'react';
 import {
    AlertCircle,
    Check,
-   ChevronsUpDown,
+   ChevronDown,
    LogOut,
    Plus,
    Settings,
@@ -103,17 +103,17 @@ export function OrgSwitcher() {
                      <DropdownMenuTrigger asChild>
                         <SidebarMenuButton
                            size="lg"
-                           className="h-8 p-1 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                           className="h-8 w-auto max-w-full flex-1 justify-start px-1.5 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                         >
                            <div
-                              className={`flex aspect-square size-6 items-center justify-center rounded bg-gradient-to-tr ${workspaceIcon} text-white text-xs font-bold shadow-sm`}
+                              className={`flex aspect-square size-5 items-center justify-center rounded-md bg-gradient-to-tr ${workspaceIcon} text-white text-[10px] font-semibold`}
                            >
                               {initials}
                            </div>
-                           <div className="grid flex-1 text-left text-sm leading-tight">
-                              <span className="truncate font-semibold">{workspaceName}</span>
-                           </div>
-                           <ChevronsUpDown className="ml-auto size-4 text-muted-foreground" />
+                           <span className="truncate text-sm font-semibold text-sidebar-accent-foreground">
+                              {workspaceName}
+                           </span>
+                           <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
                         </SidebarMenuButton>
                      </DropdownMenuTrigger>
 

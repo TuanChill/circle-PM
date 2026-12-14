@@ -4,6 +4,7 @@ import {
    Cycle,
    CycleCalendarSubscription,
    CycleSettings,
+   type CycleSettingsUpdate,
 } from '@/services/cycles.service';
 import { cycleKeys } from './keys';
 import { toast } from 'sonner';
@@ -36,13 +37,8 @@ export function useUpdateCycleSettings() {
    const queryClient = useQueryClient();
 
    return useMutation({
-      mutationFn: ({
-         teamId,
-         payload,
-      }: {
-         teamId: string;
-         payload: Partial<Omit<CycleSettings, 'teamId'>>;
-      }) => cyclesService.updateCycleSettings(teamId, payload),
+      mutationFn: ({ teamId, payload }: { teamId: string; payload: CycleSettingsUpdate }) =>
+         cyclesService.updateCycleSettings(teamId, payload),
       onSuccess: (_data, { teamId }) => {
          queryClient.invalidateQueries({ queryKey: cycleKeys.settings(teamId) });
          queryClient.invalidateQueries({ queryKey: cycleKeys.list(teamId) });
@@ -93,22 +89,6 @@ export function useUnsubscribeCycleCalendar() {
    });
 }
 
-export function useUpdateCycle() {
-   const queryClient = useQueryClient();
-
-   return useMutation({
-      mutationFn: ({ id, payload }: { id: string; payload: Partial<Cycle> }) =>
-         cyclesService.updateCycle(id, payload),
-      onSuccess: (_data, { id }) => {
-         queryClient.invalidateQueries({ queryKey: cycleKeys.lists() });
-         queryClient.invalidateQueries({ queryKey: cycleKeys.detail(id) });
-      },
-      onError: (error: Error) => {
-         toast.error(error.message || 'Failed to update cycle');
-      },
-   });
-}
-
 export function useStartCycleToday() {
    const queryClient = useQueryClient();
 
@@ -121,6 +101,22 @@ export function useStartCycleToday() {
       },
       onError: (error: Error) => {
          toast.error(error.message || 'Failed to start cycle today');
+      },
+   });
+}
+
+export function useEndCycleToday() {
+   const queryClient = useQueryClient();
+
+   return useMutation({
+      mutationFn: (id: string) => cyclesService.endCycleToday(id),
+      onSuccess: (cycle) => {
+         queryClient.invalidateQueries({ queryKey: cycleKeys.lists() });
+         queryClient.invalidateQueries({ queryKey: cycleKeys.detail(cycle.id) });
+         toast.success(`${cycle.name} ends at the end of today`);
+      },
+      onError: (error: Error) => {
+         toast.error(error.message || 'Failed to end cycle');
       },
    });
 }

@@ -621,4 +621,41 @@ describe('Project dependency API persistence and authorization', () => {
       }),
     );
   });
+  it('exposes project created, updated, and completed timestamps', async () => {
+    if (!testOrm || !app)
+      throw new Error('Local project timestamp setup did not complete');
+    const server = app.getHttpServer();
+    const auth = `Bearer ${ownerToken}`;
+    const readProject = async () => {
+      const response = await request(server)
+        .get('/circle/api/projects/project-a')
+        .set('Authorization', auth);
+      assert.equal(response.status, 200, JSON.stringify(response.body));
+      return response.body as {
+        createdAt?: string;
+        updatedAt?: string;
+        completedAt?: string | null;
+      };
+    };
+
+    const initial = await readProject();
+    assert.ok(initial.createdAt && !Number.isNaN(Date.parse(initial.createdAt)));
+    assert.ok(initial.updatedAt && !Number.isNaN(Date.parse(initial.updatedAt)));
+    assert.equal(initial.completedAt ?? null, null);
+
+    const done = await request(server)
+      .patch('/circle/api/projects/project-a')
+      .set('Authorization', auth)
+      .send({ statusId: 'done' });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    const completed = await readProject();
+    assert.ok(completed.completedAt, 'entering a completed status stamps completedAt');
+
+    const reopened = await request(server)
+      .patch('/circle/api/projects/project-a')
+      .set('Authorization', auth)
+      .send({ statusId: 'in-progress' });
+    assert.equal(reopened.status, 200, JSON.stringify(reopened.body));
+    assert.equal((await readProject()).completedAt ?? null, null);
+  });
 });

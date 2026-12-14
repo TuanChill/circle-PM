@@ -27,8 +27,8 @@ export default function HeaderTabs() {
                      className={cn(
                         'px-2.5 h-7 inline-flex items-center rounded-full border text-xs font-medium transition-colors',
                         isActive
-                           ? 'bg-accent text-foreground border-border'
-                           : 'border-transparent text-muted-foreground hover:text-foreground hover:bg-accent/50'
+                           ? 'bg-foreground/10 text-foreground border-border'
+                           : 'bg-foreground/5 border-transparent text-muted-foreground hover:text-foreground hover:bg-foreground/10'
                      )}
                   >
                      {tab.label}

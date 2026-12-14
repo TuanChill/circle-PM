@@ -20,15 +20,13 @@ import {
    DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { SidebarTrigger } from '@/components/ui/sidebar';
-import { useCycles, useDeleteCycle } from '@/hooks/queries/use-cycles-query';
+import { useCycles, useDeleteCycle, useEndCycleToday } from '@/hooks/queries/use-cycles-query';
 import { useTeams } from '@/hooks/queries/use-teams-query';
-import { CheckCircle2, ChevronRight, Link2, MoreHorizontal, Star, Trash2 } from 'lucide-react';
+import { ChevronRight, CircleStop, Link2, MoreHorizontal, Star, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useState } from 'react';
 import { toast } from 'sonner';
 import { CycleView } from '@/components/common/issues/cycle-issues';
-import { CompleteCycleDialog } from '@/components/common/cycles/complete-cycle-dialog';
 import QueryErrorState from '@/components/common/query-error-state';
 
 export default function HeaderNav({ cycleView }: { cycleView: CycleView }) {
@@ -36,7 +34,7 @@ export default function HeaderNav({ cycleView }: { cycleView: CycleView }) {
    const { data: teams = [], isLoading, error: teamsError, refetch: refetchTeams } = useTeams();
    const team = teams.find((t) => t.id === teamId);
    const { data: cycles = [], error: cyclesError, refetch: refetchCycles } = useCycles(teamId);
-   const [isCompleteOpen, setIsCompleteOpen] = useState(false);
+   const endTodayMutation = useEndCycleToday();
    const deleteCycleMutation = useDeleteCycle();
    if (teamsError) {
       return (
@@ -69,7 +67,6 @@ export default function HeaderNav({ cycleView }: { cycleView: CycleView }) {
       );
    }
    const cycle = cycles.find((c) => c.status === (cycleView === 'active' ? 'current' : 'upcoming'));
-   const nextCycle = cycles.find((c) => c.status === 'upcoming');
    const cycleName = cycle?.name ?? (cycleView === 'active' ? 'Current cycle' : 'Upcoming cycle');
 
    const handleCopyLink = () => {
@@ -117,11 +114,35 @@ export default function HeaderNav({ cycleView }: { cycleView: CycleView }) {
                      <Link2 className="size-3.5" />
                      Copy link
                   </DropdownMenuItem>
-                  {cycleView === 'active' && cycle && (
-                     <DropdownMenuItem onClick={() => setIsCompleteOpen(true)}>
-                        <CheckCircle2 className="size-3.5" />
-                        Complete cycle
-                     </DropdownMenuItem>
+                  {cycleView === 'active' && cycle?.status === 'current' && (
+                     <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                           <DropdownMenuItem onSelect={(event) => event.preventDefault()}>
+                              <CircleStop className="size-3.5" />
+                              End cycle today
+                           </DropdownMenuItem>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                           <AlertDialogHeader>
+                              <AlertDialogTitle>End {cycle.name} today?</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                 The cycle ends at the end of today. Its open issues then move to
+                                 the next cycle, and cycles stay paused until the next one starts.
+                              </AlertDialogDescription>
+                           </AlertDialogHeader>
+                           <AlertDialogFooter>
+                              <AlertDialogCancel disabled={endTodayMutation.isPending}>
+                                 Cancel
+                              </AlertDialogCancel>
+                              <AlertDialogAction
+                                 disabled={endTodayMutation.isPending}
+                                 onClick={() => endTodayMutation.mutate(cycle.id)}
+                              >
+                                 End cycle today
+                              </AlertDialogAction>
+                           </AlertDialogFooter>
+                        </AlertDialogContent>
+                     </AlertDialog>
                   )}
                   {cycle && (
                      <AlertDialog>
@@ -153,14 +174,6 @@ export default function HeaderNav({ cycleView }: { cycleView: CycleView }) {
                </DropdownMenuContent>
             </DropdownMenu>
          </div>
-         {cycle && (
-            <CompleteCycleDialog
-               open={isCompleteOpen}
-               onOpenChange={setIsCompleteOpen}
-               cycle={cycle}
-               nextCycle={nextCycle}
-            />
-         )}
       </div>
    );
 }

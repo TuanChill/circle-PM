@@ -237,3 +237,46 @@ test('filters persisted issue lists by estimate and keeps zero distinct from une
       ['ENG-4', 0],
    ]);
 });
+
+test('regroups and reorders persisted issues from the Display menu', async ({ page, request }) => {
+   const sessionResponse = await request.get(`${apiBaseUrl}/circle/api/__e2e/session`);
+   expect(sessionResponse.ok()).toBeTruthy();
+   const session = (await sessionResponse.json()) as {
+      token: string;
+      user: { id: string; email: string; name: string; role: string };
+   };
+   await page.context().addCookies([
+      {
+         name: 'accessToken',
+         value: encodeURIComponent(session.token),
+         url: 'http://127.0.0.1:3001',
+      },
+      {
+         name: 'currentUser',
+         value: encodeURIComponent(JSON.stringify(session.user)),
+         url: 'http://127.0.0.1:3001',
+      },
+   ]);
+
+   await page.goto('/e2e/issue-bulk');
+   const checkboxes = page.getByRole('checkbox', { name: /^Select ENG-/ });
+   await expect(checkboxes).toHaveCount(4);
+
+   await page.getByRole('button', { name: 'Display' }).click();
+   const popover = page.getByRole('dialog');
+   await popover.getByRole('combobox').first().click();
+   await page.getByRole('option', { name: 'Status type' }).click();
+   await expect(page.getByText('Unstarted', { exact: true })).toBeVisible();
+
+   await popover.getByRole('combobox').filter({ hasText: 'Priority' }).click();
+   await page.getByRole('option', { name: 'Estimate' }).click();
+   await page.keyboard.press('Escape');
+   // Ascending estimate: 0, 3, 5, then the unestimated issue last.
+   await expect
+      .poll(() =>
+         checkboxes.evaluateAll((nodes) =>
+            nodes.map((node) => node.getAttribute('aria-label')?.replace('Select ', ''))
+         )
+      )
+      .toEqual(['ENG-4', 'ENG-1', 'ENG-2', 'ENG-3']);
+});

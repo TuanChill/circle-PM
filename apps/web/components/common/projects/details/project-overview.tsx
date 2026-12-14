@@ -4,7 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useTeams } from '@/hooks/queries/use-teams-query';
 import { format, parseISO } from 'date-fns';
 import { renderProjectIcon } from '@/lib/project-utils';
-import { ArrowRight, ChevronDown, PenLine } from 'lucide-react';
+import { ArrowRight, ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -24,6 +24,7 @@ import { ProjectResourcesEditor } from './project-resources-editor';
 import { FileAttachments } from '@/components/common/attachments/file-attachments';
 import QueryErrorState from '@/components/common/query-error-state';
 import { ProjectDependencies } from './project-dependencies';
+import { ProjectLatestUpdate } from './project-latest-update';
 
 interface ProjectOverviewProps {
    projectId: string;
@@ -230,41 +231,40 @@ export default function ProjectOverview({ projectId }: ProjectOverviewProps) {
             <DocumentOutline items={outlineItems} scrollRef={scrollRef} />
             <div ref={scrollRef} className="h-full overflow-y-auto">
                <div className="max-w-3xl mx-auto px-6 lg:px-10 py-10">
-                  <div className="inline-flex size-10 bg-muted/50 items-center justify-center rounded-md mb-4">
-                     {renderProjectIcon(project.icon, 'size-6')}
+                  <div className="inline-flex size-8 bg-foreground/[0.06] items-center justify-center rounded-md mb-4">
+                     {renderProjectIcon(project.icon, 'size-4')}
                   </div>
-                  <h1 className="text-3xl font-semibold tracking-tight">{project.name}</h1>
-                  <p className="mt-3 text-muted-foreground leading-relaxed">{detail.summary}</p>
+                  <h1 className="text-2xl font-semibold tracking-tight">{project.name}</h1>
+                  <p className="mt-1.5 text-[15px] text-muted-foreground leading-relaxed">
+                     {detail.summary || 'Add a short summary...'}
+                  </p>
 
-                  {/* Inline properties */}
-                  <div className="mt-6 flex flex-col gap-2.5 text-sm">
-                     <div className="flex items-center gap-3">
-                        <span className="w-24 text-muted-foreground shrink-0">Properties</span>
-                        <div className="flex items-center gap-1 flex-wrap">
-                           <StatusSelector
-                              status={project.status}
-                              onStatusChange={handleStatusChange}
-                           />
-                           <PrioritySelector
-                              priority={project.priority}
-                              onPriorityChange={handlePriorityChange}
-                              showLabel
-                           />
-                           <LeadSelector lead={project.lead} onLeadChange={handleLeadChange} />
-                           <span className="inline-flex items-center gap-1 text-muted-foreground text-xs px-2">
-                              {formatDay(project.startDate)}
-                              <ArrowRight className="size-3" />
+                  {/* Inline property chips */}
+                  <div className="mt-5 flex flex-col gap-2 text-sm">
+                     <div className="flex items-center gap-1 flex-wrap">
+                        <StatusSelector
+                           status={project.status}
+                           onStatusChange={handleStatusChange}
+                        />
+                        <PrioritySelector
+                           priority={project.priority}
+                           onPriorityChange={handlePriorityChange}
+                           showLabel
+                        />
+                        <LeadSelector lead={project.lead} onLeadChange={handleLeadChange} />
+                        <span className="inline-flex items-center gap-1 text-muted-foreground text-xs px-2">
+                           {formatDay(project.startDate)}
+                           <ArrowRight className="size-3" />
+                        </span>
+                        <DatePicker
+                           date={project.targetDate ? new Date(project.targetDate) : undefined}
+                           onDateChange={handleTargetDateChange}
+                        />
+                        {team && (
+                           <span className="inline-flex items-center gap-1.5 text-xs px-2">
+                              {team.icon} {team.name}
                            </span>
-                           <DatePicker
-                              date={project.targetDate ? new Date(project.targetDate) : undefined}
-                              onDateChange={handleTargetDateChange}
-                           />
-                           {team && (
-                              <span className="inline-flex items-center gap-1.5 text-xs px-2">
-                                 {team.icon} {team.name}
-                              </span>
-                           )}
-                        </div>
+                        )}
                      </div>
 
                      {project.initiative && (
@@ -276,56 +276,39 @@ export default function ProjectOverview({ projectId }: ProjectOverviewProps) {
                         </div>
                      )}
 
-                     <div className="flex items-center gap-3">
-                        <span className="w-24 text-muted-foreground shrink-0">Labels</span>
-                        <div className="flex items-center gap-1.5">
-                           {project.labels.map((label) => (
+                     <div className="flex items-center gap-1.5 flex-wrap">
+                        {project.labels.map((label) => (
+                           <span
+                              key={label.id}
+                              className="inline-flex items-center gap-1 text-xs border rounded-full px-2 py-0.5"
+                           >
                               <span
-                                 key={label.id}
-                                 className="inline-flex items-center gap-1 text-xs border rounded-full px-2 py-0.5"
-                              >
-                                 <span
-                                    className="size-2 rounded-full"
-                                    style={{ backgroundColor: label.color }}
-                                 />
-                                 {label.name}
-                                 <ChevronDown className="size-3 text-muted-foreground" />
-                              </span>
-                           ))}
-                           <LabelSelector
-                              selectedLabels={project.labels}
-                              onChange={handleLabelsChange}
-                              showCounts={false}
-                              allowCreate
-                              scope="project"
-                           />
-                        </div>
-                     </div>
-
-                     <div className="flex items-center gap-3">
-                        <span className="w-24 text-muted-foreground shrink-0">Resources</span>
-                        <ProjectResourcesEditor
-                           projectId={project.id}
-                           resources={detail.resources}
+                                 className="size-2 rounded-full"
+                                 style={{ backgroundColor: label.color }}
+                              />
+                              {label.name}
+                              <ChevronDown className="size-3 text-muted-foreground" />
+                           </span>
+                        ))}
+                        <LabelSelector
+                           selectedLabels={project.labels}
+                           onChange={handleLabelsChange}
+                           showCounts={false}
+                           allowCreate
+                           scope="project"
                         />
                      </div>
-
-                     <ProjectDependencies project={project} compact />
-
-                     <FileAttachments target={{ projectId: project.id }} />
                   </div>
 
-                  {/* Update CTA */}
-                  <Link
-                     href={`/${orgId}/project/${project.id}/activity`}
-                     className="mt-8 flex items-center justify-center gap-2 border rounded-lg py-4 text-sm text-muted-foreground hover:text-foreground hover:bg-accent/30 transition-colors"
-                  >
-                     <PenLine className="size-4" />
-                     Write {detail.updates.length === 0 ? 'first ' : ''}project update
-                  </Link>
+                  <div className="mt-8">
+                     <ProjectLatestUpdate
+                        updates={detail.updates}
+                        activityHref={`/${orgId}/project/${project.id}/activity`}
+                     />
+                  </div>
 
                   {/* Description */}
-                  <div className="mt-10">
+                  <div className="mt-8">
                      <div className="flex items-center gap-1 text-sm font-medium text-muted-foreground mb-2">
                         Description
                         <ChevronDown className="size-3.5" />
@@ -337,6 +320,20 @@ export default function ProjectOverview({ projectId }: ProjectOverviewProps) {
                         placeholder="Add project description or type '/' for commands..."
                         className="px-2 py-1 -mx-2 rounded hover:bg-accent/20 transition-colors"
                      />
+                  </div>
+
+                  <div className="mt-8 flex flex-col gap-2.5 text-sm">
+                     <div className="flex items-center gap-3">
+                        <span className="w-24 text-muted-foreground shrink-0">Resources</span>
+                        <ProjectResourcesEditor
+                           projectId={project.id}
+                           resources={detail.resources}
+                        />
+                     </div>
+
+                     <ProjectDependencies project={project} compact />
+
+                     <FileAttachments target={{ projectId: project.id }} />
                   </div>
                </div>
             </div>

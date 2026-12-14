@@ -43,6 +43,7 @@ import {
    ChevronUp,
    Clock,
    Copy,
+   CopyPlus,
    ExternalLink,
    FileText,
    GitBranch,
@@ -56,6 +57,8 @@ import {
    ShieldAlert,
    Trash2,
 } from 'lucide-react';
+import { buildIssueCopyDraft } from '@/lib/issue-copy';
+import { useCreateIssueStore } from '@/store/create-issue-store';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -69,6 +72,7 @@ export default function HeaderNav() {
    const router = useRouter();
 
    const { data: issue, isLoading: isIssueLoading } = useIssue(issueId);
+   const openModal = useCreateIssueStore((state) => state.openModal);
    const { data: issues = [] } = useIssues();
    const { data: teams = [] } = useTeams();
 
@@ -398,6 +402,16 @@ export default function HeaderNav() {
                            </DropdownMenuItem>
                         </DropdownMenuSubContent>
                      </DropdownMenuSub>
+
+                     <DropdownMenuItem
+                        disabled={!issue}
+                        onClick={() =>
+                           issue && openModal({ copyDraft: buildIssueCopyDraft(issue) })
+                        }
+                     >
+                        <CopyPlus className="size-4 mr-2" />
+                        <span>Make a copy...</span>
+                     </DropdownMenuItem>
 
                      {/* Section 5: Convert to */}
                      <DropdownMenuSub>

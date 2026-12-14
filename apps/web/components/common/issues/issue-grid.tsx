@@ -3,6 +3,7 @@
 import type { Issue } from '@/mock-data/issues';
 import { useDisplaySettingsStore } from '@/store/display-settings-store';
 import { format } from 'date-fns';
+import { formatTimeInStatus } from '@/lib/issue-time-labels';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { motion } from 'motion/react';
@@ -187,6 +188,16 @@ export function IssueGrid({
                   {displayProperties.labels && <LabelBadge label={issue.labels} />}
                   {displayProperties.project && issue.project && (
                      <ProjectBadge project={issue.project} />
+                  )}
+                  {displayProperties.timeInStatus && formatTimeInStatus(issue.statusChangedAt) && (
+                     <span className="text-xs text-muted-foreground" title="Time in status">
+                        {formatTimeInStatus(issue.statusChangedAt)}
+                     </span>
+                  )}
+                  {displayProperties.updated && issue.updatedAt && (
+                     <span className="text-xs text-muted-foreground" title="Updated">
+                        {format(new Date(issue.updatedAt), 'MMM dd')}
+                     </span>
                   )}
                </div>
                <div className="flex items-center justify-between mt-auto pt-2">

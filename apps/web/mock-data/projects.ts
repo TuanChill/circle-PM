@@ -41,6 +41,11 @@ export interface Project {
    startDate?: string;
    /** Planned completion date (Linear "Target date"). */
    targetDate?: string;
+   /** ISO timestamps maintained by the API. */
+   createdAt?: string;
+   updatedAt?: string;
+   /** When the project entered a completed status; null while not completed. */
+   completedAt?: string | null;
    lead?: User | null;
    priority: Priority;
    health: Health;

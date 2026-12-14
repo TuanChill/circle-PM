@@ -35,8 +35,18 @@ export interface CycleSettings {
    timeZone: string;
    cooldownDays: number;
    upcomingCycleCount: number;
+   /** Auto-add unstarted, started, and due-date-matched open issues. */
    autoAddActiveIssues: boolean;
+   /** Auto-add completed issues. */
+   autoAddCompletedIssues: boolean;
 }
+
+/** What happens to active issues without a cycle when active-issue auto-add is turned on. */
+export type ExistingActiveIssuesChoice = 'keep-in-active' | 'move-to-backlog';
+
+export type CycleSettingsUpdate = Partial<Omit<CycleSettings, 'teamId'>> & {
+   existingActiveIssues?: ExistingActiveIssuesChoice;
+};
 
 export interface CycleCalendarSubscription {
    teamId: string;
@@ -66,10 +76,7 @@ export const cyclesService = {
       );
    },
 
-   async updateCycleSettings(
-      teamId: string,
-      payload: Partial<Omit<CycleSettings, 'teamId'>>
-   ): Promise<CycleSettings> {
+   async updateCycleSettings(teamId: string, payload: CycleSettingsUpdate): Promise<CycleSettings> {
       return apiClient<CycleSettings>(
          `/circle/api/cycles/settings?teamId=${encodeURIComponent(teamId)}`,
          {
@@ -107,15 +114,14 @@ export const cyclesService = {
       );
    },
 
-   async updateCycle(id: string, payload: Partial<Cycle>): Promise<Cycle> {
-      return apiClient<Cycle>(`/circle/api/cycles/${id}`, {
-         method: 'PATCH',
-         body: JSON.stringify(payload),
+   async startCycleToday(id: string): Promise<Cycle> {
+      return apiClient<Cycle>(`/circle/api/cycles/${id}/start-today`, {
+         method: 'POST',
       });
    },
 
-   async startCycleToday(id: string): Promise<Cycle> {
-      return apiClient<Cycle>(`/circle/api/cycles/${id}/start-today`, {
+   async endCycleToday(id: string): Promise<Cycle> {
+      return apiClient<Cycle>(`/circle/api/cycles/${id}/end-today`, {
          method: 'POST',
       });
    },

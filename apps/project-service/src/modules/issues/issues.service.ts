@@ -15,6 +15,11 @@ import {
   CreateIssueDto,
   UpdateIssueDto,
 } from './dto/issue.dto';
+import {
+  AutoAssignPreferences,
+  resolveCreateAssignee,
+  resolveStartAssignee,
+} from './issue-auto-assign';
 import { IssueEstimateSettings, validateIssueEstimate } from './issue-estimates';
 import { commentSummary, publishIssueActivity } from './issue-integration-events';
 import { resolveIssueMilestone } from './issue-milestone-scope';
@@ -38,6 +43,7 @@ import {
   Label,
   LabelGroup,
   Member,
+  MemberPreference,
   Notification,
   PrLink,
   Project,
@@ -76,6 +82,17 @@ export class IssuesService {
     private readonly em: EntityManager,
     private readonly workspacesService: WorkspacesService,
   ) {}
+
+  /** Personal auto-assign preferences; members without a saved row use the off defaults. */
+  private async getAutoAssignPreferences(
+    memberId: string,
+  ): Promise<AutoAssignPreferences> {
+    const preference = await this.em.findOne(MemberPreference, { memberId });
+    return {
+      autoAssignOnCreate: preference?.autoAssignOnCreate ?? false,
+      autoAssignOnStart: preference?.autoAssignOnStart ?? false,
+    };
+  }
 
   private async getAccessibleTeamIds(memberId: string, workspaceId?: string) {
     const accessibleTeamIds = await this.workspacesService.getAccessibleTeamIds(memberId);
@@ -411,6 +428,8 @@ export class IssuesService {
       createdAt: issue.createdAt
         ? issue.createdAt.toISOString().split('T')[0]
         : undefined,
+      updatedAt: issue.updatedAt?.toISOString(),
+      statusChangedAt: (issue.statusChangedAt ?? issue.createdAt)?.toISOString(),
       cycleId: issue.cycleId ?? '',
       project,
       subissues: subissues.length > 0 ? subissues : undefined,
@@ -1238,6 +1257,14 @@ export class IssuesService {
       this.getEstimateSettings(team),
     );
     if (createEstimateError) throw new BadRequestException(createEstimateError);
+    const createAssigneeId = resolveCreateAssignee(
+      dto.assigneeId,
+      actorId,
+      await this.getAutoAssignPreferences(actorId),
+    );
+    if (createAssigneeId !== dto.assigneeId) {
+      dto = { ...dto, assigneeId: createAssigneeId ?? undefined };
+    }
     await this.validateAssigneeId(dto.assigneeId, teamId);
 
     if (dto.cycleId) {
@@ -1312,6 +1339,7 @@ export class IssuesService {
     const issue = new Issue({
       id,
       identifier,
+      statusChangedAt: new Date(),
       title: dto.title,
       description: dto.description || '',
       descriptionBlocks: dto.descriptionBlocks || [],
@@ -1409,6 +1437,17 @@ export class IssuesService {
       knownPriorities: ALL_PRIORITIES,
     });
     if (updatePropertyError) throw new BadRequestException(updatePropertyError);
+    if (dto.statusId !== undefined && dto.statusId !== issue.statusId) {
+      const startAssigneeId = resolveStartAssignee({
+        requestedAssigneeId: dto.assigneeId,
+        currentAssigneeId: issue.assigneeId,
+        previousCategory: issue.statusCategory,
+        nextCategory: dto.statusCategory || teamStatuses.get(dto.statusId)?.category,
+        actorId,
+        preferences: await this.getAutoAssignPreferences(actorId),
+      });
+      if (startAssigneeId) dto = { ...dto, assigneeId: startAssigneeId };
+    }
 
     let actorName: string | undefined;
     const getActorName = async () => {
@@ -1548,6 +1587,7 @@ export class IssuesService {
         issue.statusCategory;
 
       if (oldStatus !== dto.statusId) {
+        issue.statusChangedAt = new Date();
         const statusName = teamStatuses.get(dto.statusId)?.name || dto.statusId;
         const act = new IssueActivity({
           issueIdentifier: issue.identifier,

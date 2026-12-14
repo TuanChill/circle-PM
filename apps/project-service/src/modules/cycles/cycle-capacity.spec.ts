@@ -11,6 +11,10 @@ describe('estimateCycleCapacity', () => {
     expect(estimateCycleCapacity(6, [], 6)).toBe(100);
   });
 
+  it('reports over-allocation above 100% instead of capping it', () => {
+    expect(estimateCycleCapacity(102, [1], 0)).toBe(10200);
+  });
+
   it('returns zero when there is no usable baseline or scope', () => {
     expect(estimateCycleCapacity(4, [], 0)).toBe(0);
     expect(estimateCycleCapacity(0, [4, 6, 8], 3)).toBe(0);

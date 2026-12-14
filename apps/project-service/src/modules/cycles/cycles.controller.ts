@@ -75,6 +75,12 @@ export class CyclesController {
     return this.cyclesService.findOne(id, memberId);
   }
 
+  @ApiOperation({ summary: 'End the current cycle at the end of today' })
+  @Post(':id/end-today')
+  endToday(@Param('id') id: string, @User('id') memberId: string) {
+    return this.cyclesService.endToday(id, memberId);
+  }
+
   @ApiOperation({ summary: 'Start an upcoming cycle today' })
   @Post(':id/start-today')
   startToday(@Param('id') id: string, @User('id') memberId: string) {

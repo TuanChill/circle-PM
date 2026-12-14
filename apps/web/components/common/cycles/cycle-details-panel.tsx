@@ -3,23 +3,15 @@
 import { PanelFilterTarget, usePanelFilter } from '@/components/common/issues/use-panel-filter';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import {
-   DropdownMenu,
-   DropdownMenuContent,
-   DropdownMenuItem,
-   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useUpdateCycle } from '@/hooks/queries/use-cycles-query';
 import { cycleStatusLabel, formatCycleDateRange } from '@/lib/cycle-utils';
 import { renderPriorityIcon } from '@/lib/priority-utils';
 import { renderProjectIcon } from '@/lib/project-utils';
 import { cn } from '@/lib/utils';
-import type { Cycle, CycleStatus } from '@/services/cycles.service';
+import type { Cycle } from '@/services/cycles.service';
 import type { Issue } from '@/mock-data/issues';
 import { useRightPanelStore } from '@/store/right-panel-store';
-import { ChevronDown, Plus, User, X } from 'lucide-react';
-import { toast } from 'sonner';
+import { Plus, User, X } from 'lucide-react';
 import { useMemo } from 'react';
 import { CapacityRing } from './capacity-ring';
 import { CycleBurnupChart } from './cycle-burnup-chart';
@@ -120,15 +112,6 @@ function BreakdownList({ rows, isActive, toggle }: BreakdownListProps) {
 export function CycleDetailsPanel({ cycle, issues }: CycleDetailsPanelProps) {
    const { closePanel } = useRightPanelStore();
    const { isActive, toggle } = usePanelFilter();
-   const { mutate: updateCycle } = useUpdateCycle();
-
-   const handleStatusChange = (newStatus: CycleStatus) => {
-      if (newStatus === cycle.status) return;
-      updateCycle(
-         { id: cycle.id, payload: { status: newStatus } },
-         { onSuccess: () => toast.success(`Cycle marked as ${cycleStatusLabel[newStatus]}`) }
-      );
-   };
 
    const completedPercent = cycle.scope > 0 ? Math.round((cycle.completed / cycle.scope) * 100) : 0;
    const startedPercent = cycle.scope > 0 ? Math.round((cycle.started / cycle.scope) * 100) : 0;
@@ -240,21 +223,10 @@ export function CycleDetailsPanel({ cycle, issues }: CycleDetailsPanelProps) {
          <div className="px-4 pt-4 shrink-0">
             <div className="flex items-center justify-between gap-2">
                <div className="flex items-center gap-1.5 flex-wrap">
-                  <DropdownMenu>
-                     <DropdownMenuTrigger asChild>
-                        <button className="flex items-center gap-1 text-xs px-2 py-1 rounded-md bg-accent text-muted-foreground hover:text-foreground">
-                           {cycleStatusLabel[cycle.status]}
-                           <ChevronDown className="size-3" />
-                        </button>
-                     </DropdownMenuTrigger>
-                     <DropdownMenuContent align="start">
-                        {(Object.keys(cycleStatusLabel) as CycleStatus[]).map((s) => (
-                           <DropdownMenuItem key={s} onClick={() => handleStatusChange(s)}>
-                              {cycleStatusLabel[s]}
-                           </DropdownMenuItem>
-                        ))}
-                     </DropdownMenuContent>
-                  </DropdownMenu>
+                  {/* Status follows the cycle dates; it is not edited by hand. */}
+                  <span className="text-xs px-2 py-1 rounded-md bg-accent text-muted-foreground">
+                     {cycleStatusLabel[cycle.status]}
+                  </span>
                   <span className="text-xs px-2 py-1 rounded-md bg-accent text-muted-foreground">
                      {formatCycleDateRange(cycle)}
                   </span>

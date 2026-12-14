@@ -76,6 +76,10 @@ export class Issue {
   @Property({ type: 'timestamp with time zone', onUpdate: () => new Date() })
   updatedAt: Date = new Date();
 
+  /** When the issue entered its current workflow status (drives "time in status"). */
+  @Property({ type: 'timestamp with time zone', nullable: true })
+  statusChangedAt?: Date;
+
   @Property({ type: 'timestamp with time zone', nullable: true })
   deletedAt?: Date;
 

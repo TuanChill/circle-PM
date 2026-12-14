@@ -34,10 +34,13 @@ import {
    Bell,
    BellOff,
    RotateCw,
+   CopyPlus,
 } from 'lucide-react';
 import React, { useState } from 'react';
 import { useIssuesStore } from '@/store/issues-store';
 import type { Issue } from '@/mock-data/issues';
+import { buildIssueCopyDraft } from '@/lib/issue-copy';
+import { useCreateIssueStore } from '@/store/create-issue-store';
 import { useIssueStatuses } from '@/hooks/queries/use-issue-statuses-query';
 import { workflowStatuses } from '@/lib/issue-statuses';
 import { priorities } from '@/lib/priority-catalog';
@@ -155,6 +158,8 @@ export function IssueContextMenu({ issue }: IssueContextMenuProps) {
          toast.success(`Marked as ${newStatus.name}`);
       }
    };
+
+   const openCreateIssue = useCreateIssueStore((state) => state.openModal);
 
    const handleCopy = () => {
       if (!issue) return;
@@ -348,6 +353,13 @@ export function IssueContextMenu({ issue }: IssueContextMenuProps) {
 
             <ContextMenuItem onClick={handleCopy}>
                <Clipboard className="size-4" /> Copy
+            </ContextMenuItem>
+
+            <ContextMenuItem
+               disabled={!issue}
+               onClick={() => issue && openCreateIssue({ copyDraft: buildIssueCopyDraft(issue) })}
+            >
+               <CopyPlus className="size-4" /> Make a copy...
             </ContextMenuItem>
 
             <ContextMenuItem

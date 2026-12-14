@@ -78,17 +78,14 @@ export function GroupIssues({
          <div
             className={cn(
                'sticky top-0 z-10 bg-container w-full',
-               isViewTypeGrid ? 'rounded-t-md h-[50px]' : 'h-10'
+               isViewTypeGrid ? 'rounded-t-md h-[50px]' : 'h-10 px-2 pt-1'
             )}
          >
             <div
                className={cn(
                   'w-full h-full flex items-center justify-between',
-                  isViewTypeGrid ? 'px-3' : 'px-6'
+                  isViewTypeGrid ? 'px-3' : 'px-4 rounded-lg bg-foreground/[0.04]'
                )}
-               style={{
-                  backgroundColor: isViewTypeGrid ? `${group.color}10` : `${group.color}08`,
-               }}
             >
                <div className="flex items-center gap-2">
                   {group.icon}

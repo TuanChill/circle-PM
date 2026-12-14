@@ -24,6 +24,7 @@ import { IssueTemplate } from './issue/issue-template.entity';
 import { Issue } from './issue/issue.entity';
 import { LabelGroup } from './label/label-group.entity';
 import { IssueLabel, Label, ProjectLabel } from './label/label.entity';
+import { MemberPreference } from './member/member-preference.entity';
 import { Member } from './member/member.entity';
 import { NotificationPreference } from './notification/notification-preference.entity';
 import { Notification } from './notification/notification.entity';
@@ -111,6 +112,7 @@ export const ALL_ENTITIES = [
   TeamDocument,
   Notification,
   NotificationPreference,
+  MemberPreference,
   SavedView,
   Review,
 ];

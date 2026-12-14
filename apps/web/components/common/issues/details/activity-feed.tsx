@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ContentBlocks } from './content-blocks';
+import { mergeIssueTimeline } from '@/lib/issue-timeline';
 import {
    MAX_ATTACHMENT_SIZE,
    uploadsService,
@@ -232,19 +233,16 @@ export function ActivityFeed({
       setItems(comments);
    }, [comments, draft, isSubmitting]);
 
+   const timeline = useMemo(() => mergeIssueTimeline(activity, items), [activity, items]);
    const orderedActivity = useMemo(
-      () =>
-         activity
-            .map((item, index) => ({ item, index, timestamp: Date.parse(item.createdAt ?? '') }))
-            .sort((left, right) => {
-               if (Number.isFinite(left.timestamp) && Number.isFinite(right.timestamp)) {
-                  return left.timestamp - right.timestamp;
-               }
-               return left.index - right.index;
-            })
-            .map(({ item }) => item),
-      [activity]
+      () => timeline.flatMap((entry) => (entry.kind === 'event' ? [entry.item] : [])),
+      [timeline]
    );
+   // Collapsed: every comment stays visible, events shrink to the latest one.
+   const latestEvent = orderedActivity[orderedActivity.length - 1];
+   const visibleTimeline = isActivityExpanded
+      ? timeline
+      : timeline.filter((entry) => entry.kind === 'comment' || entry.item === latestEvent);
 
    const handleDraftChange = (value: string, cursorPos: number) => {
       setDraft(value);
@@ -459,34 +457,32 @@ export function ActivityFeed({
                {isSubscriptionPending ? 'Saving...' : isSubscribed ? 'Unsubscribe' : 'Subscribe'}
             </button>
          </div>
-         {orderedActivity.length === 0 ? (
+         {timeline.length === 0 ? (
             <p className="py-2 text-xs text-muted-foreground">No activity yet.</p>
          ) : (
             <div id={activityTimelineId} className="flex flex-col">
-               {(isActivityExpanded
-                  ? orderedActivity
-                  : [orderedActivity[orderedActivity.length - 1]]
-               ).map((item) => (
-                  <EventRow key={item.id} item={item} />
-               ))}
+               {visibleTimeline.map((entry) =>
+                  entry.kind === 'event' ? (
+                     <EventRow key={`event-${entry.item.id}`} item={entry.item} />
+                  ) : (
+                     <CommentCard
+                        key={`comment-${entry.item.id}`}
+                        item={entry.item}
+                        onReact={handleReact}
+                        onDownload={openCommentAttachment}
+                        downloadingId={downloadingId}
+                        members={membersById}
+                     />
+                  )
+               )}
             </div>
          )}
 
-         <section className="mt-7" aria-labelledby={commentsTitleId}>
-            <h2 id={commentsTitleId} className="mb-2 text-base font-semibold">
-               Comments
+         <section className="mt-2" aria-labelledby={commentsTitleId}>
+            <h2 id={commentsTitleId} className="sr-only">
+               Add a comment
             </h2>
             {submitError && <p className="mb-2 text-xs text-destructive">{submitError}</p>}
-            {items.map((item) => (
-               <CommentCard
-                  key={item.id}
-                  item={item}
-                  onReact={handleReact}
-                  onDownload={openCommentAttachment}
-                  downloadingId={downloadingId}
-                  members={membersById}
-               />
-            ))}
 
             {/* Composer */}
             <div className="relative mt-3 rounded-lg border border-border/60 bg-container p-3 flex flex-col gap-2">

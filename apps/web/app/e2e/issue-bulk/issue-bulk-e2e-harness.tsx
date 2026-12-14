@@ -3,6 +3,7 @@
 import { GroupedIssuesView } from '@/components/common/issues/grouped-issues-view';
 import { buildIssueFilterColumns } from '@/components/common/issues/issue-filter-columns';
 import { DataTableFilter } from '@/components/data-table-filter';
+import { DisplayOptions } from '@/components/layout/headers/display-options';
 import { useDataTableFilters } from '@/components/data-table-filter/hooks/use-data-table-filters';
 import { toWorkflowStatus } from '@/lib/issue-statuses';
 import { serializeIssueFilters } from '@/lib/issue-filter-query';
@@ -47,13 +48,14 @@ export function IssueBulkE2EHarness() {
    return (
       <main className="h-screen overflow-auto">
          <h1 className="sr-only">Issue bulk browser test</h1>
-         <div className="px-4 py-2">
+         <div className="px-4 py-2 flex items-center justify-between gap-2">
             <DataTableFilter
                columns={columns}
                filters={filters}
                actions={actions}
                strategy={strategy}
             />
+            <DisplayOptions />
          </div>
          <GroupedIssuesView
             issues={issues.data}

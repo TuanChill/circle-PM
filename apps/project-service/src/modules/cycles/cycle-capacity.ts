@@ -18,5 +18,6 @@ export function estimateCycleCapacity(
     : teamMemberCount;
 
   if (baseline <= 0 || !Number.isFinite(scope) || scope <= 0) return 0;
-  return Math.min(100, Math.round((scope / baseline) * 100));
+  // Not capped: an over-allocated cycle reports values above 100%, as Linear does.
+  return Math.round((scope / baseline) * 100);
 }

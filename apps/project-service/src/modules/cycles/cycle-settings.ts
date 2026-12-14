@@ -6,6 +6,7 @@ export interface CycleSettingsInput {
   cooldownDays: number;
   upcomingCycleCount: number;
   autoAddActiveIssues: boolean;
+  autoAddCompletedIssues: boolean;
 }
 
 export function isValidTimeZone(timeZone: string): boolean {

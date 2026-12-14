@@ -22,6 +22,7 @@ import { Switch } from '@/components/ui/switch';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCycleSettings, useUpdateCycleSettings } from '@/hooks/queries/use-cycles-query';
+import type { ExistingActiveIssuesChoice } from '@/services/cycles.service';
 
 const DAYS = [
    ['0', 'Sunday'],
@@ -51,6 +52,10 @@ export function CycleSettingsDialog({
    const [cooldownDays, setCooldownDays] = React.useState('0');
    const [upcomingCycleCount, setUpcomingCycleCount] = React.useState('3');
    const [autoAddActiveIssues, setAutoAddActiveIssues] = React.useState(false);
+   const [autoAddCompletedIssues, setAutoAddCompletedIssues] = React.useState(false);
+   const [existingActiveIssues, setExistingActiveIssues] =
+      React.useState<ExistingActiveIssuesChoice>('keep-in-active');
+   const turningOnActiveIssues = autoAddActiveIssues && !settings?.autoAddActiveIssues;
 
    React.useEffect(() => {
       if (!settings) return;
@@ -61,6 +66,8 @@ export function CycleSettingsDialog({
       setCooldownDays(String(settings.cooldownDays));
       setUpcomingCycleCount(String(settings.upcomingCycleCount));
       setAutoAddActiveIssues(settings.autoAddActiveIssues);
+      setAutoAddCompletedIssues(settings.autoAddCompletedIssues);
+      setExistingActiveIssues('keep-in-active');
    }, [settings]);
 
    const handleSave = async (event: React.FormEvent) => {
@@ -76,6 +83,8 @@ export function CycleSettingsDialog({
                cooldownDays: Number(cooldownDays),
                upcomingCycleCount: Number(upcomingCycleCount),
                autoAddActiveIssues,
+               autoAddCompletedIssues,
+               ...(turningOnActiveIssues ? { existingActiveIssues } : {}),
             },
          });
          onOpenChange(false);
@@ -180,19 +189,56 @@ export function CycleSettingsDialog({
                            />
                         </div>
                      </div>
-                     <div className="flex items-center justify-between rounded-md border p-3">
-                        <div>
-                           <Label htmlFor="auto-add-active">Auto-add active issues</Label>
-                           <p className="text-xs text-muted-foreground">
-                              Add started or completed issues without a cycle to the appropriate
-                              cycle.
-                           </p>
+                     <div className="rounded-md border divide-y">
+                        <div className="flex items-center justify-between gap-4 p-3">
+                           <div>
+                              <Label htmlFor="auto-add-active">Active issues &amp; due date</Label>
+                              <p className="text-xs text-muted-foreground">
+                                 Auto-add started, unstarted, and issues with due dates that match
+                                 the current cycle, or the next if in cooldown.
+                              </p>
+                           </div>
+                           <Switch
+                              id="auto-add-active"
+                              checked={autoAddActiveIssues}
+                              onCheckedChange={setAutoAddActiveIssues}
+                           />
                         </div>
-                        <Switch
-                           id="auto-add-active"
-                           checked={autoAddActiveIssues}
-                           onCheckedChange={setAutoAddActiveIssues}
-                        />
+                        {turningOnActiveIssues && (
+                           <div className="flex items-center justify-between gap-4 p-3">
+                              <Label htmlFor="existing-active-issues" className="font-normal">
+                                 Existing active issues without a cycle
+                              </Label>
+                              <Select
+                                 value={existingActiveIssues}
+                                 onValueChange={(value) =>
+                                    setExistingActiveIssues(value as ExistingActiveIssuesChoice)
+                                 }
+                              >
+                                 <SelectTrigger id="existing-active-issues" className="w-44">
+                                    <SelectValue />
+                                 </SelectTrigger>
+                                 <SelectContent>
+                                    <SelectItem value="keep-in-active">Keep in Active</SelectItem>
+                                    <SelectItem value="move-to-backlog">Move to Backlog</SelectItem>
+                                 </SelectContent>
+                              </Select>
+                           </div>
+                        )}
+                        <div className="flex items-center justify-between gap-4 p-3">
+                           <div>
+                              <Label htmlFor="auto-add-completed">Completed issues</Label>
+                              <p className="text-xs text-muted-foreground">
+                                 Auto-add completed issues to the current cycle, or the next if in
+                                 cooldown.
+                              </p>
+                           </div>
+                           <Switch
+                              id="auto-add-completed"
+                              checked={autoAddCompletedIssues}
+                              onCheckedChange={setAutoAddCompletedIssues}
+                           />
+                        </div>
                      </div>
                   </div>
                )}

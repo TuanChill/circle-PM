@@ -18,6 +18,22 @@ export function toCycleBurnupPoint(snapshot: CycleHistory): CycleBurnupPoint {
   };
 }
 
+const DAY_MS = 86_400_000;
+
+/** Weekdays (Mon–Fri) in the half-open UTC day range [from, to). */
+function countWorkdays(from: Date, to: Date): number {
+  let count = 0;
+  for (let time = from.getTime(); time < to.getTime(); time += DAY_MS) {
+    const weekday = new Date(time).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) count += 1;
+  }
+  return count;
+}
+
+/**
+ * Target line: the scope spread evenly over the cycle's workdays, so it stays
+ * flat over weekends. A cycle without workdays falls back to calendar days.
+ */
 export function calculateIdealProgress(
   startDate: Date,
   endDate: Date,
@@ -26,8 +42,14 @@ export function calculateIdealProgress(
 ): number {
   const duration = endDate.getTime() - startDate.getTime();
   if (duration <= 0) return scope;
-  const elapsed = recordedOn.getTime() - startDate.getTime();
-  const fraction = Math.max(0, Math.min(1, elapsed / duration));
+  const clamped = new Date(
+    Math.max(startDate.getTime(), Math.min(endDate.getTime(), recordedOn.getTime())),
+  );
+  const totalWorkdays = countWorkdays(startDate, endDate);
+  const fraction =
+    totalWorkdays > 0
+      ? countWorkdays(startDate, clamped) / totalWorkdays
+      : (clamped.getTime() - startDate.getTime()) / duration;
   return Math.round(scope * fraction * 100) / 100;
 }
 

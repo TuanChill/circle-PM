@@ -4,6 +4,7 @@ import type { Issue } from '@/mock-data/issues';
 import { useCycles } from '@/hooks/queries/use-cycles-query';
 import { useDisplaySettingsStore } from '@/store/display-settings-store';
 import { format } from 'date-fns';
+import { formatTimeInStatus } from '@/lib/issue-time-labels';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { AssigneeUser } from './assignee-user';
@@ -85,7 +86,7 @@ export function IssueLine({
                      <PrioritySelector priority={issue.priority} issueId={issue.id} />
                   )}
                   {displayProperties.id && (
-                     <span className="text-sm hidden sm:inline-block text-muted-foreground font-medium w-[66px] truncate shrink-0 mr-0.5">
+                     <span className="text-sm hidden sm:inline-block text-muted-foreground font-normal w-[66px] truncate shrink-0 mr-0.5">
                         {issue.identifier}
                      </span>
                   )}
@@ -101,9 +102,7 @@ export function IssueLine({
                   href={`/${orgId ?? ''}/issue/${issue.identifier}`}
                   className="min-w-0 flex items-center justify-start mr-1 ml-0.5"
                >
-                  <span className="text-xs sm:text-sm font-medium sm:font-semibold truncate">
-                     {issue.title}
-                  </span>
+                  <span className="text-xs sm:text-sm font-medium truncate">{issue.title}</span>
                </Link>
                <div className="flex items-center justify-end gap-2 ml-auto sm:w-fit">
                   <div className="w-3 shrink-0"></div>
@@ -121,6 +120,22 @@ export function IssueLine({
                   {displayProperties.dueDate && issue.dueDate && (
                      <span className="text-xs text-orange-400 shrink-0 hidden sm:inline-block">
                         Due {format(new Date(issue.dueDate), 'MMM dd')}
+                     </span>
+                  )}
+                  {displayProperties.timeInStatus && formatTimeInStatus(issue.statusChangedAt) && (
+                     <span
+                        className="text-xs text-muted-foreground shrink-0 hidden sm:inline-block"
+                        title={`In ${issue.status.name} for ${formatTimeInStatus(issue.statusChangedAt)}`}
+                     >
+                        {formatTimeInStatus(issue.statusChangedAt)}
+                     </span>
+                  )}
+                  {displayProperties.updated && issue.updatedAt && (
+                     <span
+                        className="text-xs text-muted-foreground shrink-0 hidden sm:inline-block"
+                        title="Updated"
+                     >
+                        {format(new Date(issue.updatedAt), 'MMM dd')}
                      </span>
                   )}
                   {displayProperties.created && (

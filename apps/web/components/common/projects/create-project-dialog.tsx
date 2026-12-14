@@ -165,9 +165,10 @@ export function CreateProjectDialog({
          defaultTeamId || (teamId && teams.some((team) => team.id === teamId) ? teamId : '');
       if (!nextTeamId) {
          setTeamId('');
-         setSelectedTeamIds((previous) =>
-            previous.filter((id) => teams.some((team) => team.id === id))
-         );
+         setSelectedTeamIds((previous) => {
+            const next = previous.filter((id) => teams.some((team) => team.id === id));
+            return next.length === previous.length ? previous : next;
+         });
          return;
       }
       setTeamId(nextTeamId);

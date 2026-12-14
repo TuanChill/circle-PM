@@ -61,14 +61,12 @@ export function FileAttachments({ target }: FileAttachmentsProps) {
    };
 
    return (
-      <section className="mt-8 border-t border-border/60 pt-6" aria-labelledby="attachments-title">
+      <section className="mt-6" aria-labelledby="attachments-title">
          <div className="flex items-center justify-between gap-3">
-            <div>
-               <h2 id="attachments-title" className="text-sm font-medium">
-                  Attachments
-               </h2>
-               <p className="mt-1 text-xs text-muted-foreground">Files up to 25 MB</p>
-            </div>
+            <h2 id="attachments-title" className="text-sm font-medium text-muted-foreground">
+               Attachments
+               <span className="ml-2 text-xs font-normal">Files up to 25 MB</span>
+            </h2>
             <>
                <input
                   ref={inputRef}
@@ -80,7 +78,7 @@ export function FileAttachments({ target }: FileAttachmentsProps) {
                <Button
                   type="button"
                   size="xs"
-                  variant="outline"
+                  variant="ghost"
                   disabled={uploadMutation.isPending}
                   onClick={() => inputRef.current?.click()}
                >
@@ -107,11 +105,7 @@ export function FileAttachments({ target }: FileAttachmentsProps) {
                   onRetry={() => void refetch()}
                />
             </div>
-         ) : attachments.length === 0 ? (
-            <div className="mt-4 rounded-md border border-dashed border-border/70 px-4 py-5 text-center text-xs text-muted-foreground">
-               No attachments yet.
-            </div>
-         ) : (
+         ) : attachments.length === 0 ? null : (
             <ul className="mt-4 divide-y divide-border/60 rounded-md border border-border/70">
                {attachments.map((attachment) => (
                   <li key={attachment.id} className="flex items-center gap-3 px-3 py-2.5">

@@ -24,8 +24,13 @@ export class CycleSettings {
   @Property({ type: 'integer', default: 3 })
   upcomingCycleCount = 3;
 
+  /** Auto-add unstarted, started, and due-date-matched open issues. */
   @Property({ type: 'boolean', default: false })
   autoAddActiveIssues = false;
+
+  /** Auto-add completed issues without a cycle. */
+  @Property({ type: 'boolean', default: false })
+  autoAddCompletedIssues = false;
 
   @Property({ type: 'timestamp with time zone', onCreate: () => new Date() })
   createdAt: Date = new Date();

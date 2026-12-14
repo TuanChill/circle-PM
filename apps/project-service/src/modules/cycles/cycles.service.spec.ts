@@ -1,7 +1,14 @@
 import type { EntityManager } from '@mikro-orm/core';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { CyclesService } from './cycles.service';
-import { Cycle, CycleSettings, Issue } from '../../data-access';
+import {
+  Cycle,
+  CycleSettings,
+  Issue,
+  IssueActivity,
+  IssueStatus,
+} from '../../data-access';
+import { publishIssueActivity } from '../issues/issue-integration-events';
 
 jest.mock('@mikro-orm/core', () => ({
   EntityManager: class MockEntityManager {},
@@ -22,6 +29,7 @@ jest.mock('../../data-access', () => ({
     cooldownDays = 0;
     upcomingCycleCount = 3;
     autoAddActiveIssues = false;
+    autoAddCompletedIssues = false;
 
     constructor(partial?: Record<string, unknown>) {
       Object.assign(this, partial);
@@ -32,6 +40,16 @@ jest.mock('../../data-access', () => ({
       Object.assign(this, partial);
     }
   },
+  IssueActivity: class MockIssueActivity {
+    constructor(partial?: Record<string, unknown>) {
+      Object.assign(this, partial);
+    }
+  },
+  IssueStatus: class MockIssueStatus {},
+}));
+
+jest.mock('../issues/issue-integration-events', () => ({
+  publishIssueActivity: jest.fn(async () => undefined),
 }));
 
 jest.mock('../workspaces/workspaces.service', () => ({
@@ -43,6 +61,7 @@ describe('CyclesService settings', () => {
     initialSettings?: InstanceType<typeof CycleSettings>,
     initialCycles?: Cycle[],
     initialIssues: Issue[] = [],
+    statuses: Record<string, unknown>[] = [],
   ) {
     let settings = initialSettings;
     const persisted: unknown[] = [];
@@ -72,10 +91,18 @@ describe('CyclesService settings', () => {
             : [];
         }
         if (entity === Cycle) return cycleRows;
+        if (entity === IssueStatus) {
+          return statuses.filter(
+            (status) =>
+              status.teamId === where?.teamId && status.category === where?.category,
+          );
+        }
         if (entity === Issue) {
           return initialIssues.filter((issue) => {
             if (where?.teamId && issue.teamId !== where.teamId) return false;
-            if (where?.cycleId && issue.cycleId !== where.cycleId) return false;
+            if (typeof where?.cycleId === 'string' && issue.cycleId !== where.cycleId) {
+              return false;
+            }
             const categoryFilter = where?.statusCategory as
               | { $in?: string[] }
               | undefined;
@@ -307,6 +334,7 @@ describe('CyclesService settings', () => {
       enabled: true,
       upcomingCycleCount: 1,
       autoAddActiveIssues: true,
+      autoAddCompletedIssues: true,
     });
     const { service } = createService(
       settings,
@@ -323,7 +351,7 @@ describe('CyclesService settings', () => {
     expect(activeCompleted.cycleId).toBe(current.id);
   });
 
-  it('attributes active issues to the previous and next cycles during cooldown', async () => {
+  it('adds active and completed issues to the next cycle during cooldown', async () => {
     const today = new Date();
     const todayStart = new Date(
       Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
@@ -357,6 +385,7 @@ describe('CyclesService settings', () => {
       enabled: true,
       upcomingCycleCount: 1,
       autoAddActiveIssues: true,
+      autoAddCompletedIssues: true,
     });
     const { service } = createService(
       settings,
@@ -367,7 +396,7 @@ describe('CyclesService settings', () => {
     await service.getSettings('team-a', 'member-1');
 
     expect(activeStarted.cycleId).toBe(next.id);
-    expect(activeCompleted.cycleId).toBe(previous.id);
+    expect(activeCompleted.cycleId).toBe(next.id);
   });
 
   it('rolls unfinished active issues forward but leaves backlog, triage, and closed issues behind', async () => {
@@ -490,5 +519,261 @@ describe('CyclesService settings', () => {
     await expect(service.startToday(current.id, 'member-1')).rejects.toBeInstanceOf(
       BadRequestException,
     );
+  });
+
+  function cooldownFreeCycles() {
+    const today = new Date();
+    const todayStart = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
+    );
+    const current = new Cycle({
+      id: 'cycle-current',
+      teamId: 'team-a',
+      status: 'current',
+      startDate: new Date(todayStart.getTime() - 2 * 86400000),
+      endDate: new Date(todayStart.getTime() + 5 * 86400000),
+    });
+    const next = new Cycle({
+      id: 'cycle-next',
+      teamId: 'team-a',
+      status: 'upcoming',
+      startDate: new Date(todayStart.getTime() + 6 * 86400000),
+      endDate: new Date(todayStart.getTime() + 12 * 86400000),
+    });
+    return { todayStart, current, next };
+  }
+
+  it('auto-adds unstarted and due-date issues but leaves completed ones when only active issues is on', async () => {
+    const { todayStart, current, next } = cooldownFreeCycles();
+    const unstarted = new Issue({
+      teamId: 'team-a',
+      cycleId: '',
+      statusCategory: 'unstarted',
+    });
+    const dueThisCycle = new Issue({
+      teamId: 'team-a',
+      cycleId: '',
+      statusCategory: 'backlog',
+      dueDate: new Date(todayStart.getTime() + 3 * 86400000),
+    });
+    const dueLater = new Issue({
+      teamId: 'team-a',
+      cycleId: '',
+      statusCategory: 'backlog',
+      dueDate: new Date(todayStart.getTime() + 30 * 86400000),
+    });
+    const completed = new Issue({
+      teamId: 'team-a',
+      cycleId: '',
+      statusCategory: 'completed',
+    });
+    const settings = new CycleSettings({
+      teamId: 'team-a',
+      enabled: true,
+      upcomingCycleCount: 1,
+      autoAddActiveIssues: true,
+      autoAddCompletedIssues: false,
+    });
+    const { service } = createService(
+      settings,
+      [current, next],
+      [unstarted, dueThisCycle, dueLater, completed],
+    );
+
+    await service.getSettings('team-a', 'member-1');
+
+    expect(unstarted.cycleId).toBe(current.id);
+    expect(dueThisCycle.cycleId).toBe(current.id);
+    expect(dueLater.cycleId).toBe('');
+    expect(completed.cycleId).toBe('');
+  });
+
+  it('moves active issues without a cycle to backlog when turning on active issues with that choice', async () => {
+    const { current, next } = cooldownFreeCycles();
+    const started = new Issue({
+      identifier: 'ENG-1',
+      teamId: 'team-a',
+      cycleId: '',
+      statusId: 'in-progress',
+      statusCategory: 'started',
+    });
+    const planned = new Issue({
+      identifier: 'ENG-2',
+      teamId: 'team-a',
+      cycleId: current.id,
+      statusId: 'todo',
+      statusCategory: 'unstarted',
+    });
+    const settings = new CycleSettings({
+      teamId: 'team-a',
+      enabled: true,
+      upcomingCycleCount: 1,
+    });
+    const { service, persisted } = createService(
+      settings,
+      [current, next],
+      [started, planned],
+      [
+        {
+          id: 'later',
+          teamId: 'team-a',
+          category: 'backlog',
+          name: 'Later',
+          position: 1,
+        },
+        {
+          id: 'icebox',
+          teamId: 'team-b',
+          category: 'backlog',
+          name: 'Icebox',
+          position: 0,
+        },
+      ],
+    );
+
+    await service.updateSettings(
+      'team-a',
+      { autoAddActiveIssues: true, existingActiveIssues: 'move-to-backlog' },
+      'member-1',
+    );
+
+    expect(started).toMatchObject({
+      statusId: 'later',
+      statusCategory: 'backlog',
+      cycleId: '',
+    });
+    expect(started.statusChangedAt).toBeInstanceOf(Date);
+    expect(planned).toMatchObject({ statusId: 'todo', cycleId: current.id });
+    expect(persisted.filter((value) => value instanceof IssueActivity)).toEqual([
+      expect.objectContaining({
+        issueIdentifier: 'ENG-1',
+        event: 'status',
+        text: 'changed status to Later',
+      }),
+    ]);
+    expect(publishIssueActivity).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ event: 'status', summary: 'changed status to Later' }),
+    );
+  });
+
+  it('keeps active issues and adds them to the current cycle with the keep-in-active choice', async () => {
+    const { current, next } = cooldownFreeCycles();
+    const started = new Issue({
+      identifier: 'ENG-1',
+      teamId: 'team-a',
+      cycleId: '',
+      statusId: 'in-progress',
+      statusCategory: 'started',
+    });
+    const settings = new CycleSettings({
+      teamId: 'team-a',
+      enabled: true,
+      upcomingCycleCount: 1,
+    });
+    const { service } = createService(
+      settings,
+      [current, next],
+      [started],
+      [
+        {
+          id: 'later',
+          teamId: 'team-a',
+          category: 'backlog',
+          name: 'Later',
+          position: 1,
+        },
+      ],
+    );
+
+    await service.updateSettings(
+      'team-a',
+      { autoAddActiveIssues: true, existingActiveIssues: 'keep-in-active' },
+      'member-1',
+    );
+
+    expect(started).toMatchObject({ statusId: 'in-progress', cycleId: current.id });
+  });
+
+  it('shortens the following cycle when a cycle is extended into it', async () => {
+    const { current, next } = cooldownFreeCycles();
+    const nextEnd = next.endDate;
+    const settings = new CycleSettings({
+      teamId: 'team-a',
+      enabled: true,
+      upcomingCycleCount: 1,
+    });
+    const { service } = createService(settings, [current, next]);
+    const extendedEnd = new Date(next.startDate.getTime() + 86400000);
+
+    await service.update(
+      current.id,
+      { endDate: extendedEnd.toISOString().slice(0, 10) },
+      'member-1',
+    );
+
+    expect(current.endDate.toISOString().slice(0, 10)).toBe(
+      extendedEnd.toISOString().slice(0, 10),
+    );
+    expect(next.startDate.getTime()).toBe(extendedEnd.getTime() + 86400000);
+    expect(next.endDate).toBe(nextEnd);
+  });
+
+  it('rejects date changes on a completed cycle', async () => {
+    const { todayStart, current } = cooldownFreeCycles();
+    const done = new Cycle({
+      id: 'cycle-done',
+      teamId: 'team-a',
+      status: 'completed',
+      startDate: new Date(todayStart.getTime() - 20 * 86400000),
+      endDate: new Date(todayStart.getTime() - 7 * 86400000),
+    });
+    const { service } = createService(
+      new CycleSettings({ teamId: 'team-a', enabled: true, upcomingCycleCount: 1 }),
+      [done, current],
+    );
+
+    await expect(
+      service.update(done.id, { endDate: '2020-01-01' }, 'member-1'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('ends the current cycle at the end of today', async () => {
+    const { todayStart, current, next } = cooldownFreeCycles();
+    const { service } = createService(
+      new CycleSettings({ teamId: 'team-a', enabled: true, upcomingCycleCount: 1 }),
+      [current, next],
+    );
+
+    await service.endToday(current.id, 'member-1');
+
+    expect(current.endDate.getTime()).toBe(todayStart.getTime());
+    expect(current.status).toBe('current');
+    expect(next.startDate.getTime()).toBe(todayStart.getTime() + 6 * 86400000);
+  });
+
+  it('only ends the current cycle', async () => {
+    const { current, next } = cooldownFreeCycles();
+    const { service } = createService(
+      new CycleSettings({ teamId: 'team-a', enabled: true, upcomingCycleCount: 1 }),
+      [current, next],
+    );
+
+    await expect(service.endToday(next.id, 'member-1')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('does not let a cycle status be changed by hand', async () => {
+    const { current, next } = cooldownFreeCycles();
+    const { service } = createService(
+      new CycleSettings({ teamId: 'team-a', enabled: true, upcomingCycleCount: 1 }),
+      [current, next],
+    );
+
+    await expect(
+      service.update(current.id, { status: 'completed' }, 'member-1'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(current.status).toBe('current');
   });
 });

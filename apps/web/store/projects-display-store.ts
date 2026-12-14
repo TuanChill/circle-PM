@@ -1,11 +1,12 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import type { ProjectGroupingKey } from '@/lib/project-grouping';
 
 /* Linear-style display settings for the Projects page (3 view types). */
 
 export type ProjectsViewType = 'timeline' | 'board' | 'list';
 export type ProjectsTab = 'all' | 'active';
-export type ProjectsGrouping = 'team' | 'none';
+export type ProjectsGrouping = ProjectGroupingKey;
 export type ProjectsOrdering =
    | 'start-date'
    | 'target-date'
@@ -22,10 +23,14 @@ export type ProjectDisplayPropertyKey =
    | 'health'
    | 'lead'
    | 'members'
+   | 'startDate'
    | 'targetDate'
    | 'issues'
    | 'labels'
-   | 'dependencies';
+   | 'dependencies'
+   | 'created'
+   | 'updated'
+   | 'completed';
 
 export const PROJECT_DISPLAY_PROPERTIES: { key: ProjectDisplayPropertyKey; label: string }[] = [
    { key: 'milestones', label: 'Milestones' },
@@ -34,10 +39,14 @@ export const PROJECT_DISPLAY_PROPERTIES: { key: ProjectDisplayPropertyKey; label
    { key: 'health', label: 'Health' },
    { key: 'lead', label: 'Lead' },
    { key: 'members', label: 'Members' },
+   { key: 'startDate', label: 'Start date' },
    { key: 'targetDate', label: 'Target date' },
    { key: 'issues', label: 'Issues' },
    { key: 'labels', label: 'Labels' },
    { key: 'dependencies', label: 'Dependencies' },
+   { key: 'created', label: 'Created' },
+   { key: 'updated', label: 'Updated' },
+   { key: 'completed', label: 'Completed' },
 ];
 
 const DEFAULT_PROPERTIES: Record<ProjectDisplayPropertyKey, boolean> = {
@@ -47,10 +56,14 @@ const DEFAULT_PROPERTIES: Record<ProjectDisplayPropertyKey, boolean> = {
    health: true,
    lead: true,
    members: false,
+   startDate: false,
    targetDate: true,
    issues: true,
    labels: false,
    dependencies: true,
+   created: false,
+   updated: false,
+   completed: false,
 };
 
 interface ProjectsDisplayState {
@@ -129,3 +142,10 @@ export const useProjectsDisplayStore = create<ProjectsDisplayState>()(
       }
    )
 );
+
+/** Read-only timestamp columns shown in the project list when enabled. */
+export const PROJECT_TIMESTAMP_COLUMNS = [
+   { key: 'created', label: 'Created', field: 'createdAt' },
+   { key: 'updated', label: 'Updated', field: 'updatedAt' },
+   { key: 'completed', label: 'Completed', field: 'completedAt' },
+] as const;

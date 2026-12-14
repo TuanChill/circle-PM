@@ -8,14 +8,15 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { SettingsCard, SettingsRow, SettingsSection, SettingsShell, SelectMenu } from './shared';
 import { ThemePreferences } from './theme-preferences';
+import { WorkflowAutomationPreferences } from './workflow-automation-preferences';
 
 function UnavailablePreferences() {
    return (
       <div className="rounded-lg border border-dashed border-border/70 p-5">
          <p className="text-sm font-medium">Additional personal preferences are unavailable</p>
          <p className="mt-1 text-xs text-muted-foreground">
-            Home view, display-name, editor, desktop, and automation preferences do not have a
-            persisted backend contract in this deployment, so no local-only switches are shown.
+            Home view, display-name, editor, and desktop preferences do not have a persisted backend
+            contract in this deployment, so no local-only switches are shown.
          </p>
       </div>
    );
@@ -80,6 +81,10 @@ export default function Preferences() {
                />
             </SettingsCard>
             <ThemePreferences />
+         </SettingsSection>
+
+         <SettingsSection title="Automations and workflows">
+            <WorkflowAutomationPreferences />
          </SettingsSection>
 
          <SettingsSection title="Other preferences">

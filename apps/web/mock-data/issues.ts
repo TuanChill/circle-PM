@@ -23,6 +23,10 @@ export interface Issue {
    };
    labels: LabelInterface[];
    createdAt: string;
+   /** ISO timestamp of the last persisted change. */
+   updatedAt?: string;
+   /** ISO timestamp of when the issue entered its current status. */
+   statusChangedAt?: string;
    /** Cycle the issue belongs to. Empty string = no cycle (backlog stock). */
    cycleId: string;
    teamId?: string;

@@ -62,6 +62,10 @@ export class Project {
   @Property({ type: 'timestamp with time zone', nullable: true })
   healthUpdatedAt?: Date;
 
+  /** When the project entered a completed status; cleared if it is reopened. */
+  @Property({ type: 'timestamp with time zone', nullable: true })
+  completedAt?: Date | null;
+
   @Property({ type: 'timestamp with time zone', onCreate: () => new Date() })
   createdAt: Date = new Date();
 

@@ -16,6 +16,7 @@ describe('cycle settings', () => {
         cooldownDays: 0,
         upcomingCycleCount: 15,
         autoAddActiveIssues: false,
+        autoAddCompletedIssues: false,
       }),
     ).toBeUndefined();
     expect(
@@ -26,6 +27,7 @@ describe('cycle settings', () => {
         cooldownDays: 0,
         upcomingCycleCount: 3,
         autoAddActiveIssues: false,
+        autoAddCompletedIssues: false,
       }),
     ).toBe('Cycle duration must be between 1 and 8 weeks');
     expect(
@@ -36,6 +38,7 @@ describe('cycle settings', () => {
         cooldownDays: 0,
         upcomingCycleCount: 16,
         autoAddActiveIssues: false,
+        autoAddCompletedIssues: false,
       }),
     ).toBe('Upcoming cycle count must be between 0 and 15');
   });
@@ -59,6 +62,7 @@ describe('cycle settings', () => {
         cooldownDays: 0,
         upcomingCycleCount: 3,
         autoAddActiveIssues: false,
+        autoAddCompletedIssues: false,
       }),
     ).toBeUndefined();
     expect(
@@ -70,6 +74,7 @@ describe('cycle settings', () => {
         cooldownDays: 0,
         upcomingCycleCount: 3,
         autoAddActiveIssues: false,
+        autoAddCompletedIssues: false,
       }),
     ).toBe('Cycle timezone must be a valid IANA timezone');
   });

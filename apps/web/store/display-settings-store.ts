@@ -1,8 +1,20 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-export type GroupingKey = 'status' | 'assignee' | 'priority' | 'project' | 'milestone' | 'none';
-export type OrderingKey = 'priority' | 'created' | 'title';
+import type { IssueOrderingKey } from '@/lib/issue-sorting';
+
+export type GroupingKey =
+   | 'status'
+   | 'status-type'
+   | 'assignee'
+   | 'priority'
+   | 'project'
+   | 'cycle'
+   | 'label'
+   | 'parent'
+   | 'milestone'
+   | 'none';
+export type OrderingKey = IssueOrderingKey;
 export type CompletedIssuesFilter = 'all' | 'none';
 
 export type DisplayPropertyKey =

@@ -4,12 +4,15 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 import type { Issue } from '@/mock-data/issues';
 import type { ProjectMilestone } from '@/mock-data/project-details';
-import { sortIssuesByPriority } from '@/lib/issue-sorting';
+import { sortIssues } from '@/lib/issue-sorting';
+import { bucketIssues, bucketIssuesByCycle } from '@/lib/issue-grouping';
+import { useCycles } from '@/hooks/queries/use-cycles-query';
+import type { Cycle } from '@/mock-data/cycles';
 import { priorities } from '@/lib/priority-catalog';
 import { Status } from '@/lib/workflow-status';
 import { useDisplaySettingsStore } from '@/store/display-settings-store';
 import { useFilterStore } from '@/store/filter-store';
-import { Box, ChevronDown, Diamond, User, X } from 'lucide-react';
+import { Box, ChevronDown, Diamond, RefreshCw, User, X } from 'lucide-react';
 import { renderProjectIcon } from '@/lib/project-utils';
 import { FC, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { DndProvider } from 'react-dnd';
@@ -56,23 +59,6 @@ interface GroupEntry {
    total: number;
 }
 
-const sortIssues = (issues: Issue[], ordering: string, direction: 'asc' | 'desc'): Issue[] => {
-   const ascending = (() => {
-      switch (ordering) {
-         case 'created':
-            return [...issues].sort(
-               (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-            );
-         case 'title':
-            return [...issues].sort((a, b) => a.title.localeCompare(b.title));
-         case 'priority':
-         default:
-            return sortIssuesByPriority(issues);
-      }
-   })();
-   return direction === 'desc' ? ascending.reverse() : ascending;
-};
-
 const groupByKey = (issues: Issue[], keyOf: (issue: Issue) => string): Map<string, Issue[]> => {
    const map = new Map<string, Issue[]>();
    for (const issue of issues) {
@@ -83,6 +69,8 @@ const groupByKey = (issues: Issue[], keyOf: (issue: Issue) => string): Map<strin
 };
 
 /** Footer shown when active filters hide issues — "n issues hidden by filters". */
+const EMPTY_CYCLES: Cycle[] = [];
+
 function HiddenByFiltersFooter({ hiddenCount }: { hiddenCount: number }) {
    const { clearFilters } = useFilterStore();
 
@@ -168,6 +156,9 @@ export const GroupedIssuesView: FC<GroupedIssuesViewProps> = ({
    const { filters } = useFilterStore();
    const { isLoading, isInitialized } = useIssuesStore();
    const hasActiveFilters = filters.length > 0;
+   const { data: cycles = EMPTY_CYCLES } = useCycles(undefined, {
+      requireTeamId: false,
+   });
 
    const groups = useMemo<GroupEntry[]>(() => {
       const hideDone = (list: Issue[]) =>
@@ -311,6 +302,40 @@ export const GroupedIssuesView: FC<GroupedIssuesViewProps> = ({
                   };
                });
             }
+            case 'cycle': {
+               return bucketIssuesByCycle(scopeIssues, visibleIssues, cycles).map((bucket) => ({
+                  group: {
+                     id: bucket.id,
+                     name: bucket.name,
+                     color: bucket.color,
+                     icon: (
+                        <RefreshCw className="size-4 text-muted-foreground" aria-hidden="true" />
+                     ),
+                  },
+                  issues: bucket.issues,
+                  total: bucket.total,
+               }));
+            }
+            case 'label':
+            case 'status-type':
+            case 'parent': {
+               return bucketIssues(scopeIssues, visibleIssues, grouping).map((bucket) => ({
+                  group: {
+                     id: bucket.id,
+                     name: bucket.name,
+                     color: bucket.color,
+                     icon: (
+                        <span
+                           className="size-2.5 rounded-full"
+                           style={{ backgroundColor: bucket.color }}
+                           aria-hidden="true"
+                        />
+                     ),
+                  },
+                  issues: bucket.issues,
+                  total: bucket.total,
+               }));
+            }
             case 'none': {
                return [
                   {
@@ -345,6 +370,7 @@ export const GroupedIssuesView: FC<GroupedIssuesViewProps> = ({
       completedIssues,
       projectId,
       projectMilestones,
+      cycles,
    ]);
 
    const hiddenCount = Math.max(0, totalIssues.length - issues.length);

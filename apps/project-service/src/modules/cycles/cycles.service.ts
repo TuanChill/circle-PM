@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { v7 } from 'uuid';
 import { allocateCycleId, allocateCycleNumber } from './cycle-allocation';
+import { autoAddCycleId } from './cycle-auto-add';
 import {
   buildCycleCalendarFeed,
   createCalendarToken,
@@ -14,6 +15,7 @@ import {
   hashCalendarToken,
 } from './cycle-calendar';
 import { estimateCycleCapacity } from './cycle-capacity';
+import { planCycleDateChange } from './cycle-date-adjustment';
 import {
   calculateIdealProgress,
   mergeCycleBurnup,
@@ -36,11 +38,24 @@ import {
   CycleHistory,
   CycleSettings,
   Issue,
+  IssueActivity,
+  IssueStatus,
   Team,
   TeamMember,
 } from '../../data-access';
-import { estimateEffort } from '../issues/issue-estimates';
+import { estimateEffort, type IssueEstimateSettings } from '../issues/issue-estimates';
+import { publishIssueActivity } from '../issues/issue-integration-events';
 import { WorkspacesService } from '../workspaces/workspaces.service';
+
+function teamEstimateSettings(team: Team): IssueEstimateSettings {
+  return {
+    enabled: Boolean(team.estimateEnabled),
+    scale: team.estimateScale ?? 'fibonacci',
+    extended: Boolean(team.estimateExtended),
+    allowZero: Boolean(team.estimateZero),
+    unestimatedAsOne: team.unestimatedAsOne !== false,
+  };
+}
 
 @Injectable()
 export class CyclesService {
@@ -68,6 +83,7 @@ export class CyclesService {
       cooldownDays: settings.cooldownDays,
       upcomingCycleCount: settings.upcomingCycleCount,
       autoAddActiveIssues: settings.autoAddActiveIssues,
+      autoAddCompletedIssues: settings.autoAddCompletedIssues,
     };
   }
 
@@ -251,10 +267,6 @@ export class CyclesService {
       (cycle) => cycle.startDate <= todayStart && cycle.endDate >= todayStart,
     );
     const nextCycle = cycles.find((cycle) => cycle.startDate > todayStart);
-    const completedCycles = cycles.filter(
-      (cycle) => cycle.endDate < todayStart && cycle.status === 'completed',
-    );
-    const previousCycle = completedCycles[completedCycles.length - 1];
     let changed = false;
 
     for (const cycle of cycles) {
@@ -293,25 +305,73 @@ export class CyclesService {
       }
     }
 
-    if (settings.autoAddActiveIssues) {
-      const activeIssues = await this.em.find(Issue, {
+    if (settings.autoAddActiveIssues || settings.autoAddCompletedIssues) {
+      const categories = [
+        ...(settings.autoAddActiveIssues ? ['backlog', 'unstarted', 'started'] : []),
+        ...(settings.autoAddCompletedIssues ? ['completed'] : []),
+      ];
+      const candidates = await this.em.find(Issue, {
         teamId,
         cycleId: '',
-        statusCategory: { $in: ['started', 'completed'] },
+        statusCategory: { $in: categories },
       });
-      for (const issue of activeIssues) {
-        const target =
-          issue.statusCategory === 'completed'
-            ? (currentCycle ?? previousCycle)
-            : (currentCycle ?? nextCycle);
-        if (target && issue.cycleId !== target.id) {
-          issue.cycleId = target.id;
+      const rules = {
+        activeIssues: settings.autoAddActiveIssues,
+        completedIssues: settings.autoAddCompletedIssues,
+      };
+      const windows = { current: currentCycle, next: nextCycle };
+      for (const issue of candidates) {
+        const target = autoAddCycleId(issue, windows, rules);
+        if (target && issue.cycleId !== target) {
+          issue.cycleId = target;
           changed = true;
         }
       }
     }
 
     if (changed) await this.em.flush();
+  }
+
+  /**
+   * "Move to Backlog" choice when active-issue auto-add is turned on: active
+   * issues without a cycle move to the team's first backlog status, recorded
+   * as a status change like any other.
+   */
+  private async moveUnplannedActiveIssuesToBacklog(teamId: string, actorId: string) {
+    const issues = await this.em.find(Issue, {
+      teamId,
+      cycleId: '',
+      statusCategory: { $in: ['unstarted', 'started'] },
+    });
+    if (issues.length === 0) return;
+    const [backlog] = await this.em.find(
+      IssueStatus,
+      { teamId, category: 'backlog' },
+      { orderBy: { position: 'ASC' } },
+    );
+    if (!backlog) {
+      throw new BadRequestException('This team has no backlog status to move issues to');
+    }
+    const now = new Date();
+    const summary = `changed status to ${backlog.name}`;
+    for (const issue of issues) {
+      issue.statusId = backlog.id;
+      issue.statusCategory = backlog.category;
+      issue.statusChangedAt = now;
+      this.em.persist(
+        new IssueActivity({
+          issueIdentifier: issue.identifier,
+          actorId,
+          event: 'status',
+          text: summary,
+        }),
+      );
+    }
+    await Promise.all(
+      issues.map((issue) =>
+        publishIssueActivity(this.em, { issue, actorId, event: 'status', summary }),
+      ),
+    );
   }
 
   private async recordSnapshot(
@@ -334,7 +394,14 @@ export class CyclesService {
       scope: progress.scope,
       started: progress.started,
       completed: progress.completed,
-      ideal: calculateIdealProgress(cycle.startDate, cycle.endDate, day, progress.scope),
+      // The stored end date is the cycle's last day; the target reaches full
+      // scope at the end of that day.
+      ideal: calculateIdealProgress(
+        cycle.startDate,
+        addCalendarDays(cycle.endDate, 1),
+        day,
+        progress.scope,
+      ),
     };
     if (existing) {
       Object.assign(existing, values);
@@ -363,11 +430,19 @@ export class CyclesService {
     );
   }
 
+  private async cycleEstimateSettings(teamId: string) {
+    const team = await this.em.findOne(Team, { id: teamId });
+    return team ? teamEstimateSettings(team) : undefined;
+  }
+
   private async enrichCycle(cycle: Cycle, capacity = cycle.capacity) {
     const issues = await this.em.find(Issue, cycleIssueWhere(cycle.id, cycle.teamId));
     // Scope and progress are derived from the persisted issues. Stored seed counters
     // must never make an empty cycle look like it contains work.
-    const progress = deriveCycleProgress(issues);
+    const progress = deriveCycleProgress(
+      issues,
+      await this.cycleEstimateSettings(cycle.teamId),
+    );
     const totalScope = progress.scope;
     const completedCount = progress.completed;
     const startedCount = progress.started;
@@ -377,9 +452,6 @@ export class CyclesService {
 
     await this.recordSnapshot(cycle, progress);
     const burnup = await this.getHistoricalBurnup(cycle);
-
-    const successRate =
-      totalScope > 0 ? Math.round((completedCount / totalScope) * 100) : 0;
 
     return {
       id: cycle.id,
@@ -394,7 +466,7 @@ export class CyclesService {
       scopeDelta: cycle.scopeDelta,
       started: startedCount,
       completed: completedCount,
-      successRate: cycle.status === 'completed' ? successRate : undefined,
+      successRate: cycle.status === 'completed' ? progress.successRate : undefined,
       burnup,
     };
   }
@@ -407,7 +479,10 @@ export class CyclesService {
       throw new NotFoundException(`Cycle ${id} not found`);
     }
     const issues = await this.em.find(Issue, cycleIssueWhere(cycle.id, cycle.teamId));
-    await this.recordSnapshot(cycle, deriveCycleProgress(issues));
+    await this.recordSnapshot(
+      cycle,
+      deriveCycleProgress(issues, await this.cycleEstimateSettings(cycle.teamId)),
+    );
     return this.getHistoricalBurnup(cycle);
   }
 
@@ -425,16 +500,7 @@ export class CyclesService {
     const scopeByCycle = new Map<string, number>();
     const effortByCycle = new Map<string, number>();
     const estimateSettingsByTeam = new Map(
-      teams.map((team) => [
-        team.id,
-        {
-          enabled: Boolean(team.estimateEnabled),
-          scale: team.estimateScale ?? 'fibonacci',
-          extended: Boolean(team.estimateExtended),
-          allowZero: Boolean(team.estimateZero),
-          unestimatedAsOne: team.unestimatedAsOne !== false,
-        },
-      ]),
+      teams.map((team) => [team.id, teamEstimateSettings(team)]),
     );
     for (const issue of issues) {
       if (issue.cycleId) {
@@ -542,6 +608,8 @@ export class CyclesService {
       cooldownDays: dto.cooldownDays ?? settings.cooldownDays,
       upcomingCycleCount: dto.upcomingCycleCount ?? settings.upcomingCycleCount,
       autoAddActiveIssues: dto.autoAddActiveIssues ?? settings.autoAddActiveIssues,
+      autoAddCompletedIssues:
+        dto.autoAddCompletedIssues ?? settings.autoAddCompletedIssues,
     };
     const validationError = getCycleSettingsValidationError(next);
     if (validationError) throw new BadRequestException(validationError);
@@ -558,6 +626,14 @@ export class CyclesService {
           cycle.status = 'completed';
         }
       }
+    }
+    if (
+      next.enabled &&
+      next.autoAddActiveIssues &&
+      !settings.autoAddActiveIssues &&
+      dto.existingActiveIssues === 'move-to-backlog'
+    ) {
+      await this.moveUnplannedActiveIssuesToBacklog(teamId, memberId);
     }
     Object.assign(settings, next);
     if (isNew) this.em.persist(settings);
@@ -649,6 +725,27 @@ export class CyclesService {
     return this.findOne(cycle.id, memberId);
   }
 
+  /**
+   * End the current cycle at the end of today. Automation completes it at the
+   * next day boundary and rolls its open issues into the next cycle; the days
+   * until that cycle starts become a paused gap.
+   */
+  async endToday(id: string, memberId: string) {
+    const cycle = await this.em.findOne(Cycle, { id });
+    if (!cycle) throw new NotFoundException(`Cycle ${id} not found`);
+    await this.assertTeamAccess(cycle.teamId, memberId);
+    if (cycle.status !== 'current') {
+      throw new BadRequestException('Only the current cycle can be ended today');
+    }
+    const settings = await this.em.findOne(CycleSettings, { teamId: cycle.teamId });
+    const todayStart = calendarDateInTimeZone(new Date(), settings?.timeZone);
+    if (cycle.endDate > todayStart) {
+      cycle.endDate = todayStart;
+      await this.em.flush();
+    }
+    return this.findOne(id, memberId);
+  }
+
   async findOne(id: string, memberId?: string) {
     const cycle = await this.em.findOne(Cycle, { id });
     if (!cycle) throw new NotFoundException(`Cycle ${id} not found`);
@@ -719,16 +816,33 @@ export class CyclesService {
       throw new NotFoundException(`Cycle ${id} not found`);
     }
 
+    if (dto.status !== undefined && dto.status !== cycle.status) {
+      throw new BadRequestException(
+        'Cycle status follows its dates; use Start cycle today or End cycle today',
+      );
+    }
     if (dto.name !== undefined) cycle.name = dto.name;
-    if (dto.status !== undefined) cycle.status = dto.status;
     const nextStartDate =
       dto.startDate !== undefined ? new Date(dto.startDate) : cycle.startDate;
     const nextEndDate = dto.endDate !== undefined ? new Date(dto.endDate) : cycle.endDate;
     if (Number.isNaN(nextStartDate.getTime()) || Number.isNaN(nextEndDate.getTime())) {
       throw new BadRequestException('Cycle dates must be valid ISO dates');
     }
-    if (nextEndDate < nextStartDate) {
-      throw new BadRequestException('Cycle end date must be on or after its start date');
+    const [teamCycles, settings] = await Promise.all([
+      this.em.find(Cycle, { teamId: cycle.teamId }),
+      this.em.findOne(CycleSettings, { teamId: cycle.teamId }),
+    ]);
+    const plan = planCycleDateChange(
+      cycle,
+      nextStartDate,
+      nextEndDate,
+      teamCycles,
+      settings?.cooldownDays ?? 0,
+    );
+    if ('error' in plan) throw new BadRequestException(plan.error);
+    if (plan.following) {
+      const followingCycle = teamCycles.find((other) => other.id === plan.following?.id);
+      if (followingCycle) followingCycle.startDate = plan.following.startDate;
     }
     cycle.startDate = nextStartDate;
     cycle.endDate = nextEndDate;

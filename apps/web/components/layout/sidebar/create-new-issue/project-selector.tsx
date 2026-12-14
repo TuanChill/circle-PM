@@ -13,6 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useIssuesStore } from '@/store/issues-store';
 import { useProjects } from '@/hooks/queries/use-projects-query';
 import type { Project } from '@/mock-data/projects';
+import { renderProjectIcon } from '@/lib/project-utils';
 import { Box, CheckIcon, FolderIcon } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 
@@ -80,10 +81,7 @@ export function ProjectSelector({
                   aria-expanded={open}
                >
                   {value && selectedProject ? (
-                     (() => {
-                        const Icon = selectedProject.icon || Box;
-                        return <Icon className="size-4" />;
-                     })()
+                     renderProjectIcon(selectedProject.icon || Box)
                   ) : (
                      <Box className="size-4" />
                   )}
@@ -112,7 +110,6 @@ export function ProjectSelector({
                            {value === undefined && <CheckIcon size={16} className="ml-auto" />}
                         </CommandItem>
                         {allProjects.map((proj) => {
-                           const Icon = proj.icon || Box;
                            return (
                               <CommandItem
                                  key={proj.id}
@@ -121,7 +118,7 @@ export function ProjectSelector({
                                  className="flex items-center justify-between"
                               >
                                  <div className="flex items-center gap-2">
-                                    <Icon className="size-4" />
+                                    {renderProjectIcon(proj.icon || Box)}
                                     {proj.name}
                                  </div>
                                  {value === proj.id && <CheckIcon size={16} className="ml-auto" />}
