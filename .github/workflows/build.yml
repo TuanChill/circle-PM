@@ -136,8 +136,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Build common runtime package
-        run: pnpm --filter @app/common build
+      - name: Build shared runtime packages
+        run: pnpm --filter @app/common build && pnpm --filter @app/core build
 
       - name: Run project template rollback regression
         run: pnpm --filter project-service test:project-template-persistence
