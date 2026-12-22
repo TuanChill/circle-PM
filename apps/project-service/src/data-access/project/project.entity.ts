@@ -59,6 +59,13 @@ export class Project {
   @Property({ type: 'jsonb', default: '[]' })
   resources: any[] = []; // { label: string, url: string }[]
 
+  /**
+   * Deployment/ops notes kept next to the project: hosting costs, accounts,
+   * domains… Each entry is { label: string, value: string }.
+   */
+  @Property({ type: 'jsonb', default: '[]' })
+  opsNotes: any[] = []; // { label: string, value: string }[]
+
   @Property({ type: 'timestamp with time zone', nullable: true })
   healthUpdatedAt?: Date;
 

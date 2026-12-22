@@ -45,12 +45,18 @@ export interface ProjectResource {
    url: string;
 }
 
+export interface ProjectOpsNote {
+   label: string;
+   value: string;
+}
+
 export interface ProjectDetail {
    projectId: string;
    /** One-line summary shown under the project name. */
    summary: string;
    description: ContentBlock[];
    resources: ProjectResource[];
+   opsNotes?: ProjectOpsNote[];
    milestones: ProjectMilestone[];
    updates: ProjectUpdate[];
    activity: ProjectActivityEvent[];

@@ -488,6 +488,7 @@ export class ProjectsService {
       summary: project.summary,
       description: project.description,
       resources: project.resources,
+      opsNotes: project.opsNotes || [],
       isSubscribed,
       blockedByIds: dependencies.blockedByIds,
       blockingIds: dependencies.blockingIds,
@@ -1077,6 +1078,7 @@ export class ProjectsService {
       summary: baseProject.summary ?? '',
       description: baseProject.description || [],
       resources: baseProject.resources || [],
+      opsNotes: baseProject.opsNotes || [],
       milestones: this.transformProjectMilestones(milestones, milestoneIssues),
       updates: enrichedUpdates,
       activity: activities.map((activity) => ({
@@ -1144,6 +1146,7 @@ export class ProjectsService {
       summary: dto.summary,
       description: dto.description || [],
       resources: dto.resources || [],
+      opsNotes: dto.opsNotes || [],
       healthUpdatedAt: new Date(),
     });
 
@@ -1251,6 +1254,7 @@ export class ProjectsService {
     if (dto.summary !== undefined) project.summary = dto.summary;
     if (dto.description !== undefined) project.description = dto.description;
     if (dto.resources !== undefined) project.resources = dto.resources;
+    if (dto.opsNotes !== undefined) project.opsNotes = dto.opsNotes;
 
     if (dto.teamIds !== undefined || dto.teamId !== undefined) {
       await this.replaceProjectTeams(id, nextProjectTeamIds);

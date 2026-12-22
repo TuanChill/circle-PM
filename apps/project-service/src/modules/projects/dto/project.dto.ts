@@ -122,6 +122,15 @@ export class CreateProjectDto {
   @IsOptional()
   @Type(() => Object)
   resources?: any[];
+
+  @ApiPropertyOptional({
+    type: [Object],
+    description: 'Deployment/ops notes: hosting costs, accounts, domains ({ label, value })',
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Object)
+  opsNotes?: any[];
 }
 
 export class UpdateProjectDto {
@@ -226,6 +235,15 @@ export class UpdateProjectDto {
   @IsOptional()
   @Type(() => Object)
   resources?: any[];
+
+  @ApiPropertyOptional({
+    type: [Object],
+    description: 'Deployment/ops notes: hosting costs, accounts, domains ({ label, value })',
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Object)
+  opsNotes?: any[];
 }
 
 export class CreateProjectUpdateDto {
