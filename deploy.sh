@@ -68,7 +68,9 @@ for attempt in {1..60}; do
   sleep 2
 done
 
-changed_files="$(git diff --name-only "${DEPLOY_REF}^" "${DEPLOY_REF}" || true)"
+# Compare with the running revision, not the parent commit: changes from a failed
+# deployment must still be built. A missing baseline is rejected below.
+changed_files="$(git diff --name-only "$previous_ref" "$DEPLOY_REF" || true)"
 build_targets=()
 build_all=false
 
