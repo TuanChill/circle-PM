@@ -300,6 +300,13 @@ async function seedTestDatabase() {
       color: '#777777',
       category: 'unstarted',
     }),
+    new IssueStatus({
+      id: 'status-started',
+      teamId: 'team-test',
+      name: 'In Progress',
+      color: '#777777',
+      category: 'started',
+    }),
     ...[
       { identifier: 'ENG-1', estimate: 3 },
       { identifier: 'ENG-2', estimate: 5 },

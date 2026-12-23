@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { motion } from 'motion/react';
 import { useEffect, useRef } from 'react';
-import { DragSourceMonitor, useDrag, useDragLayer, useDrop } from 'react-dnd';
+import { DragSourceMonitor, useDrag, useDragLayer } from 'react-dnd';
 import { getEmptyImage } from 'react-dnd-html5-backend';
 import { AssigneeUser } from './assignee-user';
 import { LabelBadge } from './label-badge';
@@ -111,13 +111,8 @@ export function IssueGrid({
       preview(getEmptyImage(), { captureDraggingState: true });
    }, [preview]);
 
-   // Set up drop functionality.
-   const [, drop] = useDrop(() => ({
-      accept: IssueDragType,
-   }));
-
-   // Connect drag and drop to the element.
-   drag(drop(ref));
+   // Cards are not drop targets: the column handles the drop, wherever it lands.
+   drag(ref);
 
    return (
       <ContextMenu>

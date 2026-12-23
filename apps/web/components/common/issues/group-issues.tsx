@@ -17,7 +17,6 @@ import { Button } from '../../ui/button';
 import { IssueDragType, IssueGrid } from './issue-grid';
 import { IssueLine } from './issue-line';
 import type { CreateIssueOptions } from '@/store/create-issue-store';
-import { useUpdateIssue } from '@/hooks/queries/use-issues-query';
 
 /**
  * Generic descriptor of an issue group. Groups are usually statuses but the
@@ -168,9 +167,13 @@ const IssueGridList: FC<IssueGridListProps> = ({
    onFocusIssue,
 }) => {
    const ref = useRef<HTMLDivElement>(null);
-   const { updateIssueStatus, updateIssuePriority, updateIssueAssignee, updateIssueProject } =
-      useIssuesStore();
-   const updateIssue = useUpdateIssue();
+   const {
+      updateIssue,
+      updateIssueStatus,
+      updateIssuePriority,
+      updateIssueAssignee,
+      updateIssueProject,
+   } = useIssuesStore();
 
    // Set up drop functionality to accept only issue items.
    const [{ isOver }, drop] = useDrop(() => ({
@@ -205,10 +208,7 @@ const IssueGridList: FC<IssueGridListProps> = ({
                   item.project?.id === group.projectId &&
                   item.milestone !== group.milestone
                ) {
-                  updateIssue.mutate({
-                     identifier: item.identifier,
-                     data: { milestone: group.milestone ?? '' },
-                  });
+                  updateIssue(item.id, { milestone: group.milestone ?? '' });
                }
                break;
          }

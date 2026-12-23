@@ -12,6 +12,8 @@ import { useQuery } from '@tanstack/react-query';
 import { issuesService } from '@/services/issues.service';
 import { issueStatusesService } from '@/services/issue-statuses.service';
 import { useFilterStore } from '@/store/filter-store';
+import { useViewStore } from '@/store/view-store';
+import { issueKeys } from '@/hooks/queries/keys';
 import { useMemo } from 'react';
 
 const TEAM_ID = 'team-test';
@@ -19,6 +21,7 @@ const WORKSPACE_ID = 'workspace-test';
 
 export function IssueBulkE2EHarness() {
    const { filters, setFilters } = useFilterStore();
+   const { viewType } = useViewStore();
    const advancedFilters = serializeIssueFilters(filters);
    const columnsConfig = useMemo(() => buildIssueFilterColumns(), []);
    const { columns, actions, strategy } = useDataTableFilters({
@@ -29,7 +32,8 @@ export function IssueBulkE2EHarness() {
       onFiltersChange: setFilters,
    });
    const issues = useQuery({
-      queryKey: ['issue-bulk-e2e', 'issues', advancedFilters],
+      // Same key family as the real board, so cache updates and invalidation apply here too.
+      queryKey: issueKeys.list({ teamId: TEAM_ID, workspaceId: WORKSPACE_ID, advancedFilters }),
       queryFn: () =>
          issuesService.getIssues({ teamId: TEAM_ID, workspaceId: WORKSPACE_ID, advancedFilters }),
    });
@@ -61,7 +65,7 @@ export function IssueBulkE2EHarness() {
             issues={issues.data}
             totalIssues={issues.data}
             statuses={statuses.data.map(toWorkflowStatus)}
-            isViewTypeGrid={false}
+            isViewTypeGrid={viewType === 'grid'}
          />
       </main>
    );

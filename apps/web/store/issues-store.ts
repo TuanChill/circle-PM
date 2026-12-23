@@ -13,6 +13,7 @@ import {
 import { issueKeys, projectKeys } from '@/hooks/queries/keys';
 import { getQueryClient } from '@/providers/query-provider';
 import { groupIssuesByStatus } from '@/lib/issue-grouping';
+import { applyOptimisticIssueUpdate } from '@/lib/issue-list-cache';
 import { create } from 'zustand';
 import { toast } from 'sonner';
 
@@ -68,6 +69,9 @@ interface IssuesState {
    // Utility functions
    getIssueById: (id: string) => Issue | undefined;
 }
+
+/** Updates awaiting the server; lists are refetched once, after the last one settles. */
+let pendingIssueUpdates = 0;
 
 export const useIssuesStore = create<IssuesState>((set, get) => ({
    issues: [],
@@ -133,6 +137,11 @@ export const useIssuesStore = create<IssuesState>((set, get) => ({
          };
       });
 
+      // Board/list views render the React Query lists, so the change must land there too.
+      const queryClient = getQueryClient();
+      pendingIssueUpdates += 1;
+      const rollbackLists = await applyOptimisticIssueUpdate(queryClient, id, updatedIssue);
+
       // 2. Async API Sync
       try {
          const payload: UpdateIssuePayload = {};
@@ -145,30 +154,34 @@ export const useIssuesStore = create<IssuesState>((set, get) => ({
          if (updatedIssue.assignee !== undefined)
             payload.assigneeId = updatedIssue.assignee?.id ?? null;
          if (updatedIssue.cycleId !== undefined) payload.cycleId = updatedIssue.cycleId;
-         if (updatedIssue.project !== undefined)
-            payload.projectId = updatedIssue.project?.id ?? null;
+         // `project: undefined` means "remove from project", so check for the key itself.
+         if ('project' in updatedIssue) payload.projectId = updatedIssue.project?.id ?? null;
          if (updatedIssue.labels !== undefined)
             payload.labelIds = updatedIssue.labels.map((l) => l.id);
          if (updatedIssue.rank !== undefined) payload.rank = updatedIssue.rank;
          if (updatedIssue.dueDate !== undefined) payload.dueDate = updatedIssue.dueDate;
+         if (updatedIssue.milestone !== undefined) payload.milestone = updatedIssue.milestone;
 
          const updated = await apiUpdateIssue(identifier, payload);
-         // Board/list views and issue detail/activity read from React Query, not
-         // this legacy compatibility store. Invalidate every affected scope so a
-         // successful mutation cannot leave a live surface showing stale data.
-         getQueryClient().invalidateQueries({ queryKey: issueKeys.lists() });
-         getQueryClient().invalidateQueries({ queryKey: issueKeys.facets() });
-         getQueryClient().invalidateQueries({ queryKey: issueKeys.detail(updated.identifier) });
-         getQueryClient().invalidateQueries({ queryKey: issueKeys.activity(updated.identifier) });
-         getQueryClient().invalidateQueries({ queryKey: projectKeys.all });
+         queryClient.invalidateQueries({ queryKey: issueKeys.detail(updated.identifier) });
+         queryClient.invalidateQueries({ queryKey: issueKeys.activity(updated.identifier) });
       } catch (err) {
          console.error(`Failed to update issue ${identifier} on API:`, err);
+         rollbackLists();
          set({
             issues: previousIssues,
             issuesByStatus: groupIssuesByStatus(previousIssues),
             error: err instanceof Error ? err.message : 'Could not update issue',
          });
          toast.error(err instanceof Error ? err.message : 'Could not update issue');
+      } finally {
+         pendingIssueUpdates -= 1;
+         // Refetching while another update is in flight would briefly undo it on screen.
+         if (pendingIssueUpdates === 0) {
+            queryClient.invalidateQueries({ queryKey: issueKeys.lists() });
+            queryClient.invalidateQueries({ queryKey: issueKeys.facets() });
+            queryClient.invalidateQueries({ queryKey: projectKeys.all });
+         }
       }
    },
 
