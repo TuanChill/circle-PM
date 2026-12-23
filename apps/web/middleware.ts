@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { ROUTES } from '@/constants/routes';
 import { getSavedWorkspaceFromRequest } from '@/lib/utils/workspace-persistence';
+import { readWorkspaceInvitation } from '@/lib/workspace-invitation';
 
 export function middleware(request: NextRequest) {
    const { pathname } = request.nextUrl;
@@ -24,12 +25,13 @@ export function middleware(request: NextRequest) {
       pathname === ROUTES.AUTH.FORGOT_PASSWORD ||
       pathname === ROUTES.AUTH.RESET_PASSWORD;
    const isInvitationSignup =
-      pathname === ROUTES.AUTH.SIGNUP && Boolean(request.nextUrl.searchParams.get('invite'));
+      pathname === ROUTES.AUTH.SIGNUP &&
+      Boolean(readWorkspaceInvitation(request.nextUrl.searchParams));
    const isInvitationPage = pathname === ROUTES.INVITE;
 
    // If accessing auth page while already logged in -> redirect to default/previously opened workspace
    // Invitation signups are an exception: the signup page accepts the invitation
-   // token for the authenticated member before navigating to the invited workspace.
+   // for the authenticated member before navigating to the invited workspace.
    if (isAuthPage && accessToken && !isInvitationSignup) {
       const lastWorkspace = getSavedWorkspaceFromRequest(request);
       const url = request.nextUrl.clone();

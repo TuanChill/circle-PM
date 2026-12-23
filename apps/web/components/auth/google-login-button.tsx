@@ -9,6 +9,7 @@ import { useJoinWorkspace } from '@/hooks/queries/use-workspaces-query';
 import { Button } from '@/components/ui/button';
 import { ROUTES } from '@/constants/routes';
 import { getActiveWorkspace, saveActiveWorkspace } from '@/lib/utils/workspace-persistence';
+import { readWorkspaceInvitation } from '@/lib/workspace-invitation';
 
 export function GoogleIcon() {
    return (
@@ -76,9 +77,9 @@ export function GoogleLoginButton({ text = 'Continue with Google' }: GoogleLogin
                profile,
             });
 
-            const invitationToken = searchParams.get('invite');
-            const invitedWorkspace = invitationToken
-               ? await joinWorkspaceMutation.mutateAsync({ invitationToken })
+            const invitation = readWorkspaceInvitation(searchParams);
+            const invitedWorkspace = invitation
+               ? await joinWorkspaceMutation.mutateAsync(invitation)
                : undefined;
 
             toast.success(`Welcome, ${profile.name}!`);

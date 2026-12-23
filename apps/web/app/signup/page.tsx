@@ -17,6 +17,7 @@ import { GoogleLoginButton } from '@/components/auth/google-login-button';
 import { ROUTES } from '@/constants/routes';
 import { useJoinWorkspace } from '@/hooks/queries';
 import { saveActiveWorkspace } from '@/lib/utils/workspace-persistence';
+import { buildInvitationAuthUrl, readWorkspaceInvitation } from '@/lib/workspace-invitation';
 
 const signupSchema = z.object({
    name: z.string().min(2, 'Name must be at least 2 characters'),
@@ -30,7 +31,7 @@ function SignUpForm() {
    const router = useRouter();
    const searchParams = useSearchParams();
    const inviteEmail = searchParams.get('email') || '';
-   const invitationToken = searchParams.get('invite');
+   const invitation = React.useMemo(() => readWorkspaceInvitation(searchParams), [searchParams]);
    const { signUp, isAuthenticated, isLoading, isSessionInitialized } = useAuthStore();
    const joinWorkspaceMutation = useJoinWorkspace();
    const [showPassword, setShowPassword] = React.useState(false);
@@ -53,7 +54,7 @@ function SignUpForm() {
       if (
          !isSessionInitialized ||
          !isAuthenticated ||
-         !invitationToken ||
+         !invitation ||
          hasAcceptedInvitation.current
       ) {
          return;
@@ -61,7 +62,7 @@ function SignUpForm() {
 
       hasAcceptedInvitation.current = true;
       void joinWorkspaceMutation
-         .mutateAsync({ invitationToken })
+         .mutateAsync(invitation)
          .then((workspace) => {
             saveActiveWorkspace(workspace.slug);
             router.replace(ROUTES.WORKSPACE.MY_ISSUES(workspace.slug));
@@ -69,15 +70,15 @@ function SignUpForm() {
          .catch(() => {
             // The mutation displays the invitation error and leaves the page available.
          });
-   }, [invitationToken, isAuthenticated, isSessionInitialized, joinWorkspaceMutation, router]);
+   }, [invitation, isAuthenticated, isSessionInitialized, joinWorkspaceMutation, router]);
 
    const onSubmit = async (data: SignupFormValues) => {
       try {
-         if (invitationToken) hasAcceptedInvitation.current = true;
+         if (invitation) hasAcceptedInvitation.current = true;
          await signUp(data);
 
-         if (invitationToken) {
-            const workspace = await joinWorkspaceMutation.mutateAsync({ invitationToken });
+         if (invitation) {
+            const workspace = await joinWorkspaceMutation.mutateAsync(invitation);
             saveActiveWorkspace(workspace.slug);
             router.replace(ROUTES.WORKSPACE.MY_ISSUES(workspace.slug));
             return;
@@ -235,8 +236,8 @@ function SignUpForm() {
             Already have an account?{' '}
             <Link
                href={
-                  invitationToken
-                     ? ROUTES.AUTH.LOGIN_WITH_INVITATION(invitationToken, inviteEmail)
+                  invitation
+                     ? buildInvitationAuthUrl(ROUTES.AUTH.LOGIN, invitation, inviteEmail)
                      : ROUTES.AUTH.LOGIN
                }
                className="font-medium text-foreground hover:underline transition-all"
