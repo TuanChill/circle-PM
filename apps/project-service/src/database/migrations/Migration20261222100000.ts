@@ -2,7 +2,7 @@ import { Migration } from '@mikro-orm/migrations';
 
 /**
  * Adds per-project ops notes (deployment costs, accounts, domains…) stored as
- * a JSONB list of { label, value } rows.
+ * a JSONB list of { id, label, value } rows.
  */
 export class Migration20261222100000 extends Migration {
   override up(): void | Promise<void> {

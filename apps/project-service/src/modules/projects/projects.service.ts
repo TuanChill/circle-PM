@@ -1,4 +1,4 @@
-import { EntityManager } from '@mikro-orm/core';
+import { EntityManager, LockMode } from '@mikro-orm/core';
 import {
   BadRequestException,
   ForbiddenException,
@@ -10,6 +10,7 @@ import {
   CreateMilestoneDto,
   CreateProjectDependencyDto,
   CreateProjectDto,
+  CreateProjectOpsNoteDto,
   CreateProjectUpdateDto,
   ReorderMilestonesDto,
   UpdateMilestoneDto,
@@ -33,6 +34,7 @@ import {
   ProjectLabel,
   ProjectMember,
   ProjectMilestone,
+  ProjectOpsNote,
   ProjectStatus,
   ProjectSubscription,
   ProjectTeam,
@@ -47,6 +49,8 @@ import { publishIntegrationEvent } from '../integrations/integration-event-publi
 import { assertMutuallyExclusiveLabelSelection } from '../labels/label-rules';
 import { isLabelAvailableForTeam } from '../labels/label-scope';
 import { WorkspacesService } from '../workspaces/workspaces.service';
+
+const MAX_OPS_NOTES = 50;
 
 // Standard status lookup
 const STATUS_DATA: Record<
@@ -488,7 +492,6 @@ export class ProjectsService {
       summary: project.summary,
       description: project.description,
       resources: project.resources,
-      opsNotes: project.opsNotes || [],
       isSubscribed,
       blockedByIds: dependencies.blockedByIds,
       blockingIds: dependencies.blockingIds,
@@ -907,6 +910,47 @@ export class ProjectsService {
     );
   }
 
+  addOpsNote(projectId: string, dto: CreateProjectOpsNoteDto, memberId: string) {
+    return this.changeOpsNotes(projectId, memberId, (notes) => {
+      if (notes.length >= MAX_OPS_NOTES) {
+        throw new BadRequestException(
+          `A project can have at most ${MAX_OPS_NOTES} ops notes`,
+        );
+      }
+      return [...notes, { id: v7(), label: dto.label, value: dto.value }];
+    });
+  }
+
+  removeOpsNote(projectId: string, noteId: string, memberId: string) {
+    return this.changeOpsNotes(projectId, memberId, (notes) =>
+      notes.filter((note) => note.id !== noteId),
+    );
+  }
+
+  /** Locks the project row so concurrent edits do not overwrite each other. */
+  private async changeOpsNotes(
+    projectId: string,
+    memberId: string,
+    change: (notes: ProjectOpsNote[]) => ProjectOpsNote[],
+  ) {
+    return this.em.transactional(async (tx) => {
+      const project = await tx.findOne(
+        Project,
+        { id: projectId },
+        {
+          populate: ['opsNotes'],
+          lockMode: LockMode.PESSIMISTIC_WRITE,
+          refresh: true,
+        },
+      );
+      if (!project) throw new NotFoundException(`Project ${projectId} not found`);
+      await this.assertProjectAccess(memberId, project);
+      project.opsNotes = change(project.opsNotes);
+      await this.recordActivity(projectId, memberId, 'updated', { fields: ['opsNotes'] });
+      return { opsNotes: project.opsNotes };
+    });
+  }
+
   async createDependency(
     projectId: string,
     dto: CreateProjectDependencyDto,
@@ -1024,6 +1068,11 @@ export class ProjectsService {
 
   async findDetail(id: string, memberId?: string) {
     const baseProject = await this.findOne(id, memberId);
+    const opsNotesRow = await this.em.findOne(
+      Project,
+      { id },
+      { populate: ['opsNotes'], disableIdentityMap: true },
+    );
     const milestones = await this.em.find(
       ProjectMilestone,
       { projectId: id },
@@ -1078,7 +1127,7 @@ export class ProjectsService {
       summary: baseProject.summary ?? '',
       description: baseProject.description || [],
       resources: baseProject.resources || [],
-      opsNotes: baseProject.opsNotes || [],
+      opsNotes: opsNotesRow?.opsNotes ?? [],
       milestones: this.transformProjectMilestones(milestones, milestoneIssues),
       updates: enrichedUpdates,
       activity: activities.map((activity) => ({
@@ -1146,7 +1195,6 @@ export class ProjectsService {
       summary: dto.summary,
       description: dto.description || [],
       resources: dto.resources || [],
-      opsNotes: dto.opsNotes || [],
       healthUpdatedAt: new Date(),
     });
 
@@ -1254,7 +1302,6 @@ export class ProjectsService {
     if (dto.summary !== undefined) project.summary = dto.summary;
     if (dto.description !== undefined) project.description = dto.description;
     if (dto.resources !== undefined) project.resources = dto.resources;
-    if (dto.opsNotes !== undefined) project.opsNotes = dto.opsNotes;
 
     if (dto.teamIds !== undefined || dto.teamId !== undefined) {
       await this.replaceProjectTeams(id, nextProjectTeamIds);

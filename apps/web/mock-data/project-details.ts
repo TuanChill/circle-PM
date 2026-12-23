@@ -46,6 +46,7 @@ export interface ProjectResource {
 }
 
 export interface ProjectOpsNote {
+   id: string;
    label: string;
    value: string;
 }

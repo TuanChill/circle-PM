@@ -2,6 +2,12 @@ import { EntityRepositoryType } from '@mikro-orm/core';
 import { Entity, Filter, PrimaryKey, Property } from '@mikro-orm/decorators/legacy';
 import { ProjectRepository } from './project.repository';
 
+export interface ProjectOpsNote {
+  id: string;
+  label: string;
+  value: string;
+}
+
 @Filter({
   name: 'softDelete',
   cond: () => ({ deletedAt: null }),
@@ -61,10 +67,11 @@ export class Project {
 
   /**
    * Deployment/ops notes kept next to the project: hosting costs, accounts,
-   * domains… Each entry is { label: string, value: string }.
+   * domains… Lazy so that project, team and issue lists never load them; only
+   * the project detail reads this column.
    */
-  @Property({ type: 'jsonb', default: '[]' })
-  opsNotes: any[] = []; // { label: string, value: string }[]
+  @Property({ type: 'jsonb', default: '[]', lazy: true })
+  opsNotes: ProjectOpsNote[] = [];
 
   @Property({ type: 'timestamp with time zone', nullable: true })
   healthUpdatedAt?: Date;
