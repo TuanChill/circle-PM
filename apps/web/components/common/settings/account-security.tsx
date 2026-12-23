@@ -11,10 +11,13 @@ import {
    AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { ROUTES } from '@/constants/routes';
 import { useApiKeys, useRevokeApiKey } from '@/hooks/queries';
 import type { ApiKey } from '@/services/api-keys.service';
 import { format, parseISO } from 'date-fns';
 import { KeyRound, Plus } from 'lucide-react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { CopyField } from './copy-field';
 import { CreateApiKeyDialog, MCP_URL } from './create-api-key-dialog';
@@ -74,6 +77,7 @@ function ApiKeyList({ onRevoke }: { onRevoke: (key: ApiKey) => void }) {
 }
 
 export default function AccountSecurity() {
+   const { orgId } = useParams<{ orgId: string }>();
    const [creating, setCreating] = useState(false);
    const [keyToRevoke, setKeyToRevoke] = useState<ApiKey | null>(null);
    const revokeKey = useRevokeApiKey();
@@ -98,6 +102,11 @@ export default function AccountSecurity() {
          <SettingsSection
             title="MCP server"
             description="Add this URL to your AI client and send your API key as a Bearer token."
+            action={
+               <Button size="xs" variant="outline" asChild>
+                  <Link href={ROUTES.WORKSPACE.SETTINGS_MCP(orgId)}>Setup guide</Link>
+               </Button>
+            }
          >
             <CopyField label="Server URL" value={MCP_URL} />
          </SettingsSection>

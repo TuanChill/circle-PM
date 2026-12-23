@@ -40,6 +40,7 @@ export const ROUTES = {
       SETTINGS_TEAM_DETAIL: (orgId: string, teamId: string) => `/${orgId}/settings/teams/${teamId}`,
       SETTINGS_MEMBERS: (orgId: string) => `/${orgId}/settings/members`,
       SETTINGS_SECURITY: (orgId: string) => `/${orgId}/settings/security`,
+      SETTINGS_MCP: (orgId: string) => `/${orgId}/settings/mcp`,
       SETTINGS_AI: (orgId: string) => `/${orgId}/settings/ai`,
       SETTINGS_INTEGRATIONS: (orgId: string) => `/${orgId}/settings/integrations`,
       SETTINGS_CONNECTED_ACCOUNTS: (orgId: string) => `/${orgId}/settings/connected-accounts`,

@@ -16,6 +16,9 @@ It runs in one of two modes:
 
 ## Hosted server
 
+Members can follow the step-by-step guide in the web app: **Settings → Security
+& access → Setup guide** (`/<workspace>/settings/mcp`).
+
 1. In Circle, open **Settings → Security & access** and create an API key.
 2. Add the server to your client:
 
