@@ -1,25 +1,10 @@
 'use client';
 
-import {
-   Box,
-   Compass,
-   ContactRound,
-   Layers,
-   LayoutList,
-   LucideIcon,
-   MoreHorizontal,
-   UserRound,
-} from 'lucide-react';
+import { Box, Compass, ContactRound, Layers, LucideIcon, Settings, UserRound } from 'lucide-react';
 
 import {
-   DropdownMenu,
-   DropdownMenuContent,
-   DropdownMenuItem,
-   DropdownMenuSeparator,
-   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
    SidebarGroup,
+   SidebarGroupAction,
    SidebarGroupLabel,
    SidebarMenu,
    SidebarMenuButton,
@@ -93,13 +78,19 @@ export function NavWorkspace() {
    const items = orderedNav.filter((item) =>
       mounted ? isSidebarItemVisible(visibility[item.key], 0) : true
    );
-   const hidden = mounted
-      ? orderedNav.filter((item) => !isSidebarItemVisible(visibility[item.key], 0))
-      : [];
 
    return (
       <SidebarGroup className="group-data-[collapsible=icon]:hidden">
          <SidebarGroupLabel>Workspace</SidebarGroupLabel>
+         <SidebarGroupAction
+            type="button"
+            aria-label="Customize sidebar"
+            title="Customize sidebar"
+            className="text-muted-foreground"
+            onClick={() => setCustomizeOpen(true)}
+         >
+            <Settings />
+         </SidebarGroupAction>
          <SidebarMenu>
             {items.map((item) => (
                <SidebarMenuItem key={item.key}>
@@ -111,33 +102,6 @@ export function NavWorkspace() {
                   </SidebarMenuButton>
                </SidebarMenuItem>
             ))}
-            <SidebarMenuItem>
-               <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                     <SidebarMenuButton asChild>
-                        <span>
-                           <MoreHorizontal />
-                           <span>More</span>
-                        </span>
-                     </SidebarMenuButton>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent className="w-48 rounded-lg" side="bottom" align="start">
-                     {hidden.map((item) => (
-                        <DropdownMenuItem key={item.key} asChild>
-                           <Link href={item.getUrl(orgId)}>
-                              <item.icon className="text-muted-foreground" />
-                              <span>{item.name}</span>
-                           </Link>
-                        </DropdownMenuItem>
-                     ))}
-                     {hidden.length > 0 && <DropdownMenuSeparator />}
-                     <DropdownMenuItem onClick={() => setCustomizeOpen(true)}>
-                        <LayoutList className="text-muted-foreground" />
-                        <span>Customize sidebar</span>
-                     </DropdownMenuItem>
-                  </DropdownMenuContent>
-               </DropdownMenu>
-            </SidebarMenuItem>
          </SidebarMenu>
          <CustomizeSidebarDialog open={customizeOpen} onOpenChange={setCustomizeOpen} />
       </SidebarGroup>
