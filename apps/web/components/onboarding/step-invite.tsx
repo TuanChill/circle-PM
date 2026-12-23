@@ -1,17 +1,14 @@
 'use client';
 
 import * as React from 'react';
-import { ArrowLeft, Check, Copy, Link as LinkIcon, Sparkles, Users } from 'lucide-react';
+import { ArrowLeft, Sparkles, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { toast } from 'sonner';
-import { SITE_URL } from '@/lib/utils/site-url';
 
 interface StepInviteProps {
    inviteEmails: string[];
    setInviteEmails: (emails: string[]) => void;
-   workspaceSlug: string;
    onFinish: () => void;
    onBack: () => void;
    isSubmitting: boolean;
@@ -20,18 +17,11 @@ interface StepInviteProps {
 export function StepInvite({
    inviteEmails,
    setInviteEmails,
-   workspaceSlug,
    onFinish,
    onBack,
    isSubmitting,
 }: StepInviteProps) {
    const [emailInput, setEmailInput] = React.useState('');
-   const [copied, setCopied] = React.useState(false);
-
-   const inviteUrl =
-      typeof window !== 'undefined'
-         ? `${window.location.origin}/signup?org=${encodeURIComponent(workspaceSlug || 'circle')}`
-         : `${SITE_URL}/signup?org=${encodeURIComponent(workspaceSlug || 'circle')}`;
 
    const handleAddEmail = (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === 'Enter' || e.key === ',') {
@@ -46,13 +36,6 @@ export function StepInvite({
 
    const removeEmail = (target: string) => {
       setInviteEmails(inviteEmails.filter((em) => em !== target));
-   };
-
-   const copyInviteLink = () => {
-      navigator.clipboard.writeText(inviteUrl);
-      setCopied(true);
-      toast.success('Invite link copied to clipboard!');
-      setTimeout(() => setCopied(false), 2000);
    };
 
    const handleSubmit = (e: React.FormEvent) => {
@@ -78,43 +61,9 @@ export function StepInvite({
                Invite your teammates
             </h2>
             <p className="text-xs text-muted-foreground">
-               Linear works best with your team. Invite colleagues or share a join link.
+               Linear works best with your team. Invite colleagues by email now, or share a join
+               link once your workspace is ready.
             </p>
-         </div>
-
-         {/* Shareable Invite Link Card */}
-         <div className="p-3.5 rounded-xl border border-border/80 bg-muted/20 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-               <span className="font-medium text-foreground flex items-center gap-1.5">
-                  <LinkIcon className="size-3.5 text-primary" />
-                  1-Click Invite Link
-               </span>
-               <span className="text-[11px] text-muted-foreground">Anyone with link can join</span>
-            </div>
-            <div className="flex items-center gap-2">
-               <div className="flex-1 px-3 py-2 rounded-lg border border-input bg-background/70 font-mono text-xs text-muted-foreground truncate select-all">
-                  {inviteUrl}
-               </div>
-               <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={copyInviteLink}
-                  className="h-8.5 px-3 text-xs shrink-0"
-               >
-                  {copied ? (
-                     <>
-                        <Check className="size-3.5 mr-1.5 text-emerald-500" />
-                        Copied
-                     </>
-                  ) : (
-                     <>
-                        <Copy className="size-3.5 mr-1.5" />
-                        Copy
-                     </>
-                  )}
-               </Button>
-            </div>
          </div>
 
          {/* Email Input Tags */}

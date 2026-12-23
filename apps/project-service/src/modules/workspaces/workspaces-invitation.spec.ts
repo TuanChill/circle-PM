@@ -102,6 +102,38 @@ describe('WorkspacesService invitations', () => {
     );
   });
 
+  it('lets an existing account join with a reusable workspace invite code', async () => {
+    const workspace = {
+      id: 'workspace-1',
+      name: 'Acme',
+      slug: 'acme',
+      ownerId: 'owner-1',
+      inviteCode: 'CIR-SECRET',
+    };
+    const persisted: unknown[] = [];
+    const em = {
+      findOne: jest.fn(async (entity: unknown, where: Record<string, unknown>) =>
+        entity === Workspace && where.inviteCode === workspace.inviteCode
+          ? workspace
+          : null,
+      ),
+      find: jest.fn().mockResolvedValue([{ memberId: 'member-1' }]),
+      persist: jest.fn((entity: unknown) => persisted.push(entity)),
+      flush: jest.fn().mockResolvedValue(undefined),
+    } as unknown as EntityManager;
+    const service = new WorkspacesService(em);
+
+    const result = await service.join({ inviteCode: 'CIR-SECRET' }, 'member-1');
+
+    expect(result).toEqual(expect.objectContaining({ slug: 'acme', role: 'Member' }));
+    expect(persisted).toEqual([
+      expect.objectContaining({ workspaceId: 'workspace-1', memberId: 'member-1' }),
+    ]);
+    await expect(service.join({ inviteCode: 'CIR-WRONG' }, 'member-1')).rejects.toThrow(
+      'Workspace not found',
+    );
+  });
+
   it('rejects an invitation used by a different email address', async () => {
     const invitation = {
       email: 'invitee@example.com',

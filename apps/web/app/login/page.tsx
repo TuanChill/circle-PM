@@ -17,6 +17,7 @@ import { GoogleLoginButton } from '@/components/auth/google-login-button';
 import { ROUTES } from '@/constants/routes';
 import { useJoinWorkspace } from '@/hooks/queries';
 import { getActiveWorkspace, saveActiveWorkspace } from '@/lib/utils/workspace-persistence';
+import { buildInvitationAuthUrl, readWorkspaceInvitation } from '@/lib/workspace-invitation';
 
 const loginSchema = z.object({
    email: z.string().email('Please enter a valid email address'),
@@ -28,7 +29,7 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 function LoginForm() {
    const router = useRouter();
    const searchParams = useSearchParams();
-   const invitationToken = searchParams.get('invite');
+   const invitation = readWorkspaceInvitation(searchParams);
    const inviteEmail = searchParams.get('email') || '';
 
    const { login, isLoading } = useAuthStore();
@@ -50,8 +51,8 @@ function LoginForm() {
    const onSubmit = async (data: LoginFormValues) => {
       try {
          const res = await login(data);
-         const invitedWorkspace = invitationToken
-            ? await joinWorkspaceMutation.mutateAsync({ invitationToken })
+         const invitedWorkspace = invitation
+            ? await joinWorkspaceMutation.mutateAsync(invitation)
             : undefined;
          toast.success('Welcome back!');
          const savedWorkspace = getActiveWorkspace();
@@ -198,8 +199,8 @@ function LoginForm() {
             Don&apos;t have an account?{' '}
             <Link
                href={
-                  invitationToken
-                     ? ROUTES.AUTH.SIGNUP_WITH_INVITATION(invitationToken, inviteEmail)
+                  invitation
+                     ? buildInvitationAuthUrl(ROUTES.AUTH.SIGNUP, invitation, inviteEmail)
                      : ROUTES.AUTH.SIGNUP
                }
                className="font-medium text-foreground hover:underline transition-all"

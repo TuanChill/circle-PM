@@ -68,7 +68,9 @@ for attempt in {1..60}; do
   sleep 2
 done
 
-changed_files="$(git diff --name-only "${DEPLOY_REF}^" "${DEPLOY_REF}" || true)"
+# Compare with the running revision, not the parent commit: changes from a failed
+# deployment must still be built. A missing baseline is rejected below.
+changed_files="$(git diff --name-only "$previous_ref" "$DEPLOY_REF" || true)"
 build_targets=()
 build_all=false
 
@@ -87,7 +89,7 @@ while IFS= read -r changed_file; do
     apps/user-service/*) add_build_target user-service ;;
     apps/notification-service/*) add_build_target notification-service ;;
     apps/project-service/*) add_build_target project-service ;;
-    apps/web/*|deploy.sh) add_build_target web ;;
+    apps/telegram-bot-service/*) add_build_target telegram-bot-service ;;
     .docker/compose/nodejs/*|libs/common/*|libs/core/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|turbo.json)
       build_all=true
       ;;
@@ -123,7 +125,7 @@ while IFS=$'\t' read -r change_type migration_path; do
 done <<< "$migration_changes"
 
 if [[ "$build_all" == true ]]; then
-  build_targets=(auth-service user-service notification-service project-service web apisix adc)
+  build_targets=(auth-service user-service notification-service project-service telegram-bot-service apisix adc)
 fi
 
 if [[ "${#build_targets[@]}" -gt 0 ]]; then
@@ -196,7 +198,7 @@ else
 fi
 
 echo "Starting backend services and API gateway..."
-"${COMPOSE[@]}" up -d --remove-orphans auth-service user-service notification-service project-service web apisix apisix-homepage
+"${COMPOSE[@]}" up -d --remove-orphans auth-service user-service notification-service project-service telegram-bot-service apisix apisix-homepage
 
 echo "Checking project-service startup..."
 stable_attempts=0

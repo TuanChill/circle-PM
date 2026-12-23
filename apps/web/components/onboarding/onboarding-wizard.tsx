@@ -6,12 +6,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { StepWorkspace, GRADIENT_PRESETS } from './step-workspace';
 import { StepTeam } from './step-team';
 import { StepInvite } from './step-invite';
-import { onboardingService } from '@/services/onboarding.service';
+import { StepShareLink } from './step-share-link';
+import { onboardingService, OnboardingResponse } from '@/services/onboarding.service';
 import { Workspace } from '@/services/workspaces.service';
 import { workspaceKeys, teamKeys } from '@/hooks/queries/keys';
 import { useAuthStore } from '@/store/auth-store';
 import { toast } from 'sonner';
 import { ROUTES } from '@/constants/routes';
+import { saveActiveWorkspace } from '@/lib/utils/workspace-persistence';
 
 export function OnboardingWizard() {
    const router = useRouter();
@@ -20,6 +22,7 @@ export function OnboardingWizard() {
 
    const [step, setStep] = React.useState<1 | 2 | 3>(1);
    const [isSubmitting, setIsSubmitting] = React.useState(false);
+   const [completed, setCompleted] = React.useState<OnboardingResponse | null>(null);
 
    // Step 1: Workspace State
    const defaultWsName = user?.name ? `${user.name}'s Workspace` : 'My Workspace';
@@ -85,9 +88,8 @@ export function OnboardingWizard() {
 
          toast.success(`Welcome to ${res.workspace.name}! Your workspace is ready.`);
 
-         // Redirect directly to the newly created team view
-         const targetUrl = ROUTES.TEAM.ALL_ISSUES(res.workspace.slug, res.team.id);
-         router.push(targetUrl);
+         saveActiveWorkspace(res.workspace.slug);
+         setCompleted(res);
       } catch (err: unknown) {
          const message = err instanceof Error ? err.message : 'Failed to complete onboarding';
          toast.error(message);
@@ -168,14 +170,25 @@ export function OnboardingWizard() {
             )}
 
             {/* Step 3: Invite */}
-            {step === 3 && (
+            {step === 3 && !completed && (
                <StepInvite
                   inviteEmails={inviteEmails}
                   setInviteEmails={setInviteEmails}
-                  workspaceSlug={workspaceSlug}
                   onFinish={handleFinish}
                   onBack={() => setStep(2)}
                   isSubmitting={isSubmitting}
+               />
+            )}
+
+            {completed && (
+               <StepShareLink
+                  workspaceName={completed.workspace.name}
+                  inviteCode={completed.workspace.inviteCode}
+                  onContinue={() =>
+                     router.push(
+                        ROUTES.TEAM.ALL_ISSUES(completed.workspace.slug, completed.team.id)
+                     )
+                  }
                />
             )}
          </div>
