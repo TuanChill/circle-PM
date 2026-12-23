@@ -19,6 +19,7 @@ import {
   IssueStatus,
   Member,
   MemberPreference,
+  Project,
   Team,
   TeamMember,
   Workspace,
@@ -564,6 +565,48 @@ describe('Issue bulk update persistence and authorization', () => {
     assert.equal(await assigneeOf(unassigned.body.identifier), 'member-owner');
     assert.equal(await assigneeOf(explicit.body.identifier), 'member-workspace-only');
   });
+  it('lets any workspace member create a project issue without a team membership', async () => {
+    if (!testOrm || !app)
+      throw new Error('Local issue persistence test setup did not complete');
+
+    const em = testOrm.em.fork();
+    assert.equal(await em.count(TeamMember, { memberId: 'member-workspace-only' }), 0);
+    em.persist(
+      new Project({
+        id: 'project-org-access',
+        name: 'Org access project',
+        teamId: 'team-test',
+      }),
+    );
+    await em.flush();
+
+    const workspaceOnlyToken = await app.get(JwtService).signAsync({
+      sub: 'member-workspace-only',
+      email: 'workspace-only@example.test',
+      name: 'Workspace Only',
+      role: 'Member',
+    });
+    const payload = { title: 'Created by org member', projectId: 'project-org-access' };
+    const server = app.getHttpServer();
+
+    const created = await request(server)
+      .post('/issues')
+      .set('Authorization', `Bearer ${workspaceOnlyToken}`)
+      .send(payload)
+      .expect(201);
+    const issue = await em.findOneOrFail(Issue, { identifier: created.body.identifier });
+    assert.equal(issue.creatorId, 'member-workspace-only');
+    assert.equal(issue.projectId, 'project-org-access');
+    assert.equal(issue.teamId, 'team-test');
+
+    await request(server)
+      .post('/issues')
+      .set('Authorization', `Bearer ${outsiderToken}`)
+      .send(payload)
+      .expect(404);
+    assert.equal(await em.count(Issue, { projectId: 'project-org-access' }), 1);
+  });
+
   it('records when an issue entered its current status and exposes update timestamps', async () => {
     if (!testOrm || !app)
       throw new Error('Local issue persistence test setup did not complete');

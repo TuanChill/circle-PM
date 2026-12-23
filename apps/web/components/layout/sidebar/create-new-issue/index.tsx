@@ -18,6 +18,7 @@ import { contentBlocksToMarkdown } from '@/lib/content-blocks-to-markdown';
 import { markdownToContentBlocks } from '@/lib/markdown-to-content-blocks';
 import { priorities } from '@/lib/priority-catalog';
 import { status } from '@/lib/workflow-status';
+import { moveIssueDraftToTeam, resolveIssueTeamId } from '@/lib/issue-create-team';
 import { useCreateIssueStore } from '@/store/create-issue-store';
 import { toast } from 'sonner';
 import { StatusSelector } from './status-selector';
@@ -91,7 +92,6 @@ export function CreateNewIssue() {
    const activeProject = defaultProject || routeProject || undefined;
    const activeTeamId =
       activeProject?.teamId || defaultTeamId || copyDraft?.teamId || routeTeamId || undefined;
-   const activeTeam = teams.find((t) => t.id === activeTeamId);
    const issueTemplatesQuery = useIssueTemplates(resolvedWorkspaceId, activeTeamId);
    const { data: issueTemplates = [] } = issueTemplatesQuery;
 
@@ -141,6 +141,9 @@ export function CreateNewIssue() {
    }, [defaultStatus, activeProject, activeCycle, defaultMilestone, copyDraft]);
 
    const [addIssueForm, setAddIssueForm] = useState<Issue>(createDefaultData());
+   const issueTeamId = resolveIssueTeamId(addIssueForm.project, activeTeamId);
+   const issueTeam = teams.find((t) => t.id === issueTeamId);
+   const { data: issueTeamCycles = [] } = useCycles(issueTeamId, { requireTeamId: true });
    const [selectedTemplateId, setSelectedTemplateId] = useState('none');
    const [milestoneTouched, setMilestoneTouched] = useState(defaultMilestone === null);
    const issueProjectDetailQuery = useProjectDetail(
@@ -261,8 +264,8 @@ export function CreateNewIssue() {
          toast.error('Title is required');
          return;
       }
-      if (!activeTeamId) {
-         toast.error('Select a team before creating an issue');
+      if (!issueTeamId) {
+         toast.error('Select a project before creating an issue');
          return;
       }
 
@@ -281,7 +284,7 @@ export function CreateNewIssue() {
             priorityId: addIssueForm.priority?.id,
             estimate: addIssueForm.estimate,
             assigneeId: addIssueForm.assignee?.id,
-            teamId: addIssueForm.project?.teamId || activeProject?.teamId || activeTeamId,
+            teamId: issueTeamId,
             projectId: addIssueForm.project?.id || activeProject?.id,
             cycleId: addIssueForm.cycleId,
             labelIds: addIssueForm.labels?.map((l) => l.id),
@@ -337,12 +340,12 @@ export function CreateNewIssue() {
                <DialogTitle>
                   <div className="flex items-center px-4 pt-4 gap-2">
                      <Button size="sm" variant="outline" className="gap-1.5">
-                        {activeTeam ? (
-                           <span className="text-sm leading-none">{activeTeam.icon}</span>
+                        {issueTeam ? (
+                           <span className="text-sm leading-none">{issueTeam.icon}</span>
                         ) : (
                            <Heart className="size-4 text-orange-500 fill-orange-500" />
                         )}
-                        <span className="font-medium">{activeTeam?.id || 'Select team'}</span>
+                        <span className="font-medium">{issueTeam?.id || 'No team'}</span>
                      </Button>
                   </div>
                </DialogTitle>
@@ -394,7 +397,7 @@ export function CreateNewIssue() {
                <div className="w-full flex items-center justify-start gap-1.5 flex-wrap">
                   <StatusSelector
                      status={addIssueForm.status}
-                     teamId={activeTeamId}
+                     teamId={issueTeamId}
                      onOpenChange={handlePickerOpenChange}
                      onInteractionStart={handlePickerInteractionStart}
                      onChange={(newStatus) =>
@@ -412,13 +415,13 @@ export function CreateNewIssue() {
                   <EstimateSelector
                      estimate={addIssueForm.estimate}
                      settings={
-                        activeTeam
+                        issueTeam
                            ? {
-                                enabled: activeTeam.estimateEnabled ?? false,
-                                scale: activeTeam.estimateScale ?? 'fibonacci',
-                                extended: activeTeam.estimateExtended ?? false,
-                                allowZero: activeTeam.estimateZero ?? false,
-                                unestimatedAsOne: activeTeam.unestimatedAsOne ?? true,
+                                enabled: issueTeam.estimateEnabled ?? false,
+                                scale: issueTeam.estimateScale ?? 'fibonacci',
+                                extended: issueTeam.estimateExtended ?? false,
+                                allowZero: issueTeam.estimateZero ?? false,
+                                unestimatedAsOne: issueTeam.unestimatedAsOne ?? true,
                              }
                            : undefined
                      }
@@ -441,8 +444,11 @@ export function CreateNewIssue() {
                      onChange={(newProject) => {
                         if (newProject?.id === addIssueForm.project?.id) return;
                         setMilestoneTouched(false);
+                        const nextTeamId = resolveIssueTeamId(newProject, activeTeamId);
                         setAddIssueForm((current) => ({
-                           ...current,
+                           ...(nextTeamId === issueTeamId
+                              ? current
+                              : moveIssueDraftToTeam(current, nextTeamId, status)),
                            project: newProject,
                            milestone: undefined,
                         }));
@@ -461,8 +467,8 @@ export function CreateNewIssue() {
                      />
                   )}
                   <CycleSelector
-                     cycle={teamCycles.find((c) => c.id === addIssueForm.cycleId)}
-                     teamId={activeTeamId}
+                     cycle={issueTeamCycles.find((c) => c.id === addIssueForm.cycleId)}
+                     teamId={issueTeamId}
                      onOpenChange={handlePickerOpenChange}
                      onInteractionStart={handlePickerInteractionStart}
                      onChange={(newCycle) =>
@@ -471,7 +477,7 @@ export function CreateNewIssue() {
                   />
                   <LabelSelector
                      selectedLabels={addIssueForm.labels}
-                     teamId={activeTeamId}
+                     teamId={issueTeamId}
                      onOpenChange={handlePickerOpenChange}
                      onInteractionStart={handlePickerInteractionStart}
                      onChange={(newLabels) =>
