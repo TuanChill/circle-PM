@@ -24,6 +24,9 @@ services:
   telegram-bot-service:
     ports: !reset []
 
+  mcp-server:
+    ports: !reset []
+
   etcd:
     ports: !reset []
 

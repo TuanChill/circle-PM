@@ -400,5 +400,37 @@ services:
         read: 6
         send: 6
       type: roundrobin
+  - name: mcp-server
+    plugins:
+      jwt-auth:
+        _meta:
+          disable: true
+    routes:
+      - methods:
+          - GET
+          - POST
+          - DELETE
+        name: mcp-route
+        priority: 0
+        uris:
+          - /mcp
+    upstream:
+      keepalive_pool:
+        idle_timeout: 60
+        requests: 1000
+        size: 320
+      name: mcp-upstream
+      nodes:
+        - host: ${APISIX_MCP_SERVER_HOST}
+          port: ${APISIX_MCP_SERVER_PORT}
+          priority: 0
+          weight: 1
+      pass_host: pass
+      scheme: http
+      timeout:
+        connect: 6
+        read: 30
+        send: 6
+      type: roundrobin
 ssls: [ ]
 

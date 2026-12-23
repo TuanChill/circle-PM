@@ -1,3 +1,4 @@
+import { ApiKey } from './api-key/api-key.entity';
 import { FileAttachment } from './attachment/file-attachment.entity';
 import { CycleCalendarSubscription } from './cycle/cycle-calendar-subscription.entity';
 import { CycleHistory } from './cycle/cycle-history.entity';
@@ -62,6 +63,7 @@ export * from './notification';
 export * from './view';
 export * from './review';
 export * from './integration';
+export * from './api-key';
 
 export const ALL_ENTITIES = [
   Workspace,
@@ -74,6 +76,7 @@ export const ALL_ENTITIES = [
   IntegrationDelivery,
   IntegrationLinkCode,
   Member,
+  ApiKey,
   Team,
   TeamMember,
   Label,

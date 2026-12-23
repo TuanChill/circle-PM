@@ -12,6 +12,7 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigType } from '@nestjs/config';
 import { APP_FILTER } from '@nestjs/core';
 import { WinstonModule } from 'nest-winston';
+import { ApiKeysModule } from './api-keys/api-keys.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
@@ -74,6 +75,7 @@ import { appConfiguration, dbConfiguration } from '../config';
       inject: [appConfiguration.KEY, appCommonConfiguration.KEY],
     }),
     AuthModule,
+    ApiKeysModule,
     RedisModule,
     PresenceModule,
     OnboardingModule,

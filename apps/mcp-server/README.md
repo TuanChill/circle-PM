@@ -3,12 +3,49 @@
 Standalone MCP (Model Context Protocol) server exposing `project-service`'s
 project-management data (Workspaces, Teams, Issues, Projects, Cycles, Labels,
 Members, Initiatives, Views — 69 tools total) to MCP clients such as Claude
-Desktop, Claude Code, and Cursor. It is a stdio process spawned directly by
-the client; it holds no HTTP listener and adds no new auth surface — every
-call is forwarded to `project-service` with the same JWT `project-service`
-already accepts.
+Desktop, Claude Code, and Cursor. Every call is forwarded to
+`project-service` with the caller's own credential, so permissions are the
+same as in the web app.
 
-## ⚠️ Security: `PROJECT_ACCESS_TOKEN` is a credential, not a config value
+It runs in one of two modes:
+
+- **Hosted (HTTP)**, for the team: enabled by `MCP_HTTP_PORT`. Nothing to
+  install; each request carries the caller's personal API key.
+- **Local (stdio)**, for development: a process spawned by the client with a
+  JWT in `PROJECT_ACCESS_TOKEN`. The sections after "Hosted server" cover it.
+
+## Hosted server
+
+1. In Circle, open **Settings → Security & access** and create an API key.
+2. Add the server to your client:
+
+```bash
+claude mcp add --transport http circle https://pm-api.capylabs.io/mcp \
+  --header "Authorization: Bearer circle_..."
+```
+
+For clients configured with JSON (Cursor and others):
+
+```json
+{
+  "mcpServers": {
+    "circle": {
+      "url": "https://pm-api.capylabs.io/mcp",
+      "headers": { "Authorization": "Bearer circle_..." }
+    }
+  }
+}
+```
+
+An API key can do everything its owner can, except manage API keys. Treat it
+like a password, use one per device, and revoke it in the same settings page
+if it leaks; revoking takes effect immediately.
+
+The server is stateless: `POST /mcp` only, one MCP server per request, no
+sessions. `GET /health` is available inside the Docker network. `deploy.sh`
+builds and starts it, and APISIX routes `/mcp` to it.
+
+## ⚠️ Security (stdio mode): `PROJECT_ACCESS_TOKEN` is a credential, not a config value
 
 The `PROJECT_ACCESS_TOKEN` you put in your MCP client's config is a bearer
 JWT good for up to 30 days of full access to your `project-service` account

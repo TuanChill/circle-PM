@@ -138,3 +138,7 @@ export const workspaceKeys = {
    details: () => [...workspaceKeys.all, 'detail'] as const,
    detail: (idOrSlug: string) => [...workspaceKeys.details(), idOrSlug] as const,
 };
+
+export const apiKeyKeys = {
+   all: ['api-keys'] as const,
+};
