@@ -87,6 +87,10 @@ A group that cannot receive messages is marked *Needs attention* and its unsent 
 
 Rate limits and Lark outages are retried until the message is sent. Unknown errors are given up after 10 attempts.
 
+## Recurring tasks
+
+Reminders of [recurring tasks](./telegram-bot-setup.md#recurring-tasks) use the same linked groups, `open_id`s and error codes as targets. Tags follow the same rules: people without an `open_id` or no longer in the workspace are left out, and the message is still sent.
+
 ## Project servers
 
 A project's **Settings** tab → **Connect Lark group** links groups that are told when a server of the project goes down or comes back, and only that. Project managers, not only workspace admins, can do this, and they see the names of all groups the bot is in. Whom the bot tags, and what happens when a group does not let it tag everyone, is described in [project-uptime.md](./project-uptime.md#tagging-people).
@@ -124,9 +128,11 @@ With the agent on, members mention the bot in the configured group and write nat
 | `@bot dự án Website đang tới đâu rồi?` | Summarizes the project. |
 | `@bot tạo issue "Sửa lỗi đăng nhập", giao cho @Khôi, hạn thứ Sáu` | Creates the issue and replies with its link. |
 | `@bot chuyển CAP-12 sang Done và để ưu tiên cao cho CAP-15` | Changes both issues and lists the changes. |
+| `@bot tháng này còn việc định kỳ nào chưa làm?` | Lists the recurring tasks that are not done. |
+| `@bot đánh dấu đã đóng tiền VPS` | Marks the task as done in its current period. |
 | `@bot xoá CAP-20` | Lists the action and waits for confirmation. |
 
-The agent works with issues, projects, teams, cycles, labels, views and initiatives. It cannot create or join workspaces, invite or edit workspace members, or read costs, targets and documents. It does not answer private chats.
+The agent works with issues, projects, teams, cycles, labels, views, initiatives, costs, targets, recurring tasks and documents, and can read uptime. It cannot create or join workspaces, or invite or edit workspace members. It can create, edit and tick off recurring tasks, but deleting one or choosing its reminders is done in the web app. It does not answer private chats.
 
 ### Turn it on
 
